@@ -1,8 +1,9 @@
 use crate::{flag_value_from_str, VALUE_DISABLED, VALUE_ENABLED};
-use crate::{Flag, FlagPermission, FlagStorageBackend, ValuePickedFrom};
+use crate::{Flag, FlagPermission, FlagStorageBackend, FlagType, ValuePickedFrom};
 use aconfig_protos::ProtoFlagPermission as ProtoPermission;
 use aconfig_protos::ProtoFlagState as ProtoState;
 use aconfig_protos::ProtoFlagStorageBackend;
+use aconfig_protos::ProtoFlagType as ProtoType;
 use aconfig_protos::ProtoParsedFlag;
 use aconfig_protos::ProtoParsedFlags;
 use anyhow::Result;
@@ -26,9 +27,18 @@ fn convert_parsed_flag(path: &Path, flag: &ProtoParsedFlag) -> Flag {
     let package = flag.package().to_string();
     let name = flag.name().to_string();
 
-    let value = match flag.state() {
-        ProtoState::ENABLED => VALUE_ENABLED.to_string(),
-        ProtoState::DISABLED => VALUE_DISABLED.to_string(),
+    let flag_type = match flag.type_() {
+        ProtoType::FLAG_TYPE_BOOLEAN => FlagType::FLAG_TYPE_BOOLEAN,
+        ProtoType::FLAG_TYPE_INTEGER => FlagType::FLAG_TYPE_INTEGER,
+        ProtoType::FLAG_TYPE_UNSPECIFIED => FlagType::FLAG_TYPE_UNSPECIFIED,
+    };
+
+    let value = match flag_type {
+        FlagType::FLAG_TYPE_BOOLEAN | FlagType::FLAG_TYPE_UNSPECIFIED => match flag.state() {
+            ProtoState::ENABLED => VALUE_ENABLED.to_string(),
+            ProtoState::DISABLED => VALUE_DISABLED.to_string(),
+        },
+        FlagType::FLAG_TYPE_INTEGER => flag.value_int().to_string(),
     };
 
     let permission = match flag.permission() {
@@ -56,6 +66,7 @@ fn convert_parsed_flag(path: &Path, flag: &ProtoParsedFlag) -> Flag {
     f.set_permission(permission);
     f.set_value_picked_from(ValuePickedFrom::VALUE_PICKED_FROM_DEFAULT);
     f.set_storage_backend(storage_backend);
+    f.set_type(flag_type);
     f
 }
 

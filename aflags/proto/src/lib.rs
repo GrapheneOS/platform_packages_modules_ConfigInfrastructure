@@ -20,6 +20,7 @@ mod auto_generated {
     pub use aflags_rust_proto::aflags::FlagList as ProtoFlagList;
     pub use aflags_rust_proto::aflags::FlagPermission as ProtoFlagPermission;
     pub use aflags_rust_proto::aflags::FlagStorageBackend as ProtoFlagStorageBackend;
+    pub use aflags_rust_proto::aflags::FlagType as ProtoFlagType;
     pub use aflags_rust_proto::aflags::ValuePickedFrom as ProtoValuePickedFrom;
 }
 
