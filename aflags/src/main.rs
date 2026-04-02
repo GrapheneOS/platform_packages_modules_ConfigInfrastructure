@@ -25,6 +25,7 @@ pub use aflags_protos::ProtoFlag as Flag;
 pub use aflags_protos::ProtoFlagList;
 pub use aflags_protos::ProtoFlagPermission as FlagPermission;
 pub use aflags_protos::ProtoFlagStorageBackend as FlagStorageBackend;
+pub use aflags_protos::ProtoFlagType as FlagType;
 pub use aflags_protos::ProtoValuePickedFrom as ValuePickedFrom;
 
 use anyhow::{anyhow, bail, ensure, Result};
