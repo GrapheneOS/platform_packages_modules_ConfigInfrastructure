@@ -537,7 +537,7 @@ fn main() -> Result<()> {
             std::io::stdout().write_all(&bytes)?;
         }
         Ok(None) => (),
-        Err(message) => println!("Error: {message}"),
+        Err(message) => return Err(message),
     }
 
     Ok(())
