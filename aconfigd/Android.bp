@@ -35,8 +35,6 @@ rust_defaults {
         "libprotobuf",
         "libthiserror",
         "librustutils",
-        "libstatslog_aconfig_rust",
-        "libtap",
     ],
     apex_available: [
         "com.android.configinfrastructure",
