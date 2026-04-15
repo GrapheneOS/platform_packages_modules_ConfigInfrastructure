@@ -28,9 +28,11 @@ use aconfigd_protos::{
     ProtoStorageReturnMessage, ProtoStorageReturnMessages,
 };
 use log::{debug, error, warn};
+use statslog_aconfig_rust::aconfig_error_occurred;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use tap::Tap;
 
 // Aconfigd that is capable of doing both one shot storage file init and socket
 // service
@@ -526,6 +528,7 @@ impl Aconfigd {
             }
             _ => Err(AconfigdError::InvalidSocketRequest { errmsg: String::new() }),
         }
+        .tap(|result| Self::log_request_metrics(request_pb, result))
     }
 
     /// Handle socket request from a unix stream
@@ -583,6 +586,35 @@ impl Aconfigd {
     /// Update bootloader with special flags
     pub fn update_bootloader(&mut self) -> Result<(), AconfigdError> {
         self.storage_manager.update_bootloader()
+    }
+
+    fn log_request_metrics(
+        request: &ProtoStorageRequestMessage,
+        result: &Result<ProtoStorageReturnMessage, AconfigdError>,
+    ) {
+        if (!configinfra_framework_flags_rust::aconfig_telemetry_mainline()) {
+            return;
+        }
+
+        let (operation, log_success) = match (request.msg) {
+            Some(ProtoStorageRequestMessageMsg::OtaStagingMessage(_)) => {
+                (aconfig_error_occurred::Operation::AconfigOperationOtaStaging, true)
+            }
+            _ => return,
+        };
+
+        let error = match (result) {
+            Err(_) => aconfig_error_occurred::Error::AconfigErrorUnspecified,
+            Ok(_) => {
+                if (log_success) {
+                    aconfig_error_occurred::Error::AconfigErrorNone
+                } else {
+                    return;
+                }
+            }
+        };
+
+        aconfig_error_occurred::stats_write(operation, error);
     }
 }
 
