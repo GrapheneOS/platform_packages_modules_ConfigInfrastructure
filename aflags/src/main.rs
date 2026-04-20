@@ -312,7 +312,7 @@ fn unset<A: FlagSource, B: FlagSource>(
 }
 
 fn check_container(container: &Option<String>) -> Result<()> {
-    if let Some(ref c) = container {
+    if let Some(c) = container {
         ensure!(
             load_protos::list_containers()?.contains(c),
             format!("container '{}' not found", &c)
@@ -708,7 +708,7 @@ mod tests {
     #[cfg(not(feature = "cargo"))]
     fn test_set_unset_mainline_beta_flag() {
         let mut rng = rand::thread_rng();
-        let namespace = rng.gen::<u32>().to_string();
+        let namespace = rng.r#gen::<u32>().to_string();
         let mut flag = TestFlagBuilder::new()
             .namespace(&namespace)
             .name("some_flag")

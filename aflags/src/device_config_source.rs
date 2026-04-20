@@ -191,7 +191,7 @@ android.flag_two=nonsense
     #[cfg(not(feature = "cargo"))]
     fn test_override_flag() {
         let mut rng = rand::thread_rng();
-        let namespace = rng.gen::<u32>().to_string();
+        let namespace = rng.r#gen::<u32>().to_string();
         FLAG_SOURCE
             .override_flag(&namespace, "aflags_test_package.aflags_test_flag", "false", false)
             .unwrap();
@@ -215,7 +215,7 @@ android.flag_two=nonsense
     #[cfg(not(feature = "cargo"))]
     fn test_unset_flag() {
         let mut rng = rand::thread_rng();
-        let namespace = rng.gen::<u32>().to_string();
+        let namespace = rng.r#gen::<u32>().to_string();
         FLAG_SOURCE
             .override_flag(&namespace, "aflags_test_package.aflags_test_flag", "false", false)
             .unwrap();
