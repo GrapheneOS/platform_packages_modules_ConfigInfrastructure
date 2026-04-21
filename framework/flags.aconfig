@@ -80,3 +80,10 @@ flag {
   description: "Flag to enable --format proto for aflags list command"
   bug: "314981157"
 }
+
+flag {
+  name: "aconfig_telemetry_mainline"
+  namespace: "core_experiments_team_internal"
+  description: "Collect some stability and performance metrics in mainline flagging code."
+  bug: "487681040"
+}
