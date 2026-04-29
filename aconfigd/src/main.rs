@@ -19,6 +19,7 @@
 //! (2) initialize and maintain a persistent socket based service
 
 use clap::Parser;
+use command_fds::inherited::init_inherited_fds;
 use log::{error, info};
 
 mod aconfigd_commands;
@@ -53,8 +54,8 @@ fn main() {
     // This needs to be called before logger initialization as logger setup will create a
     // file descriptor.
     unsafe {
-        if let Err(errmsg) = rustutils::inherited_fd::init_once() {
-            error!("failed to run init_once for inherited fds: {:?}.", errmsg);
+        if let Err(errmsg) = init_inherited_fds() {
+            error!("failed to run init_inherited_fds: {:?}.", errmsg);
             std::process::exit(1);
         }
     };

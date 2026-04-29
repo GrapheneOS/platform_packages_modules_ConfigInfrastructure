@@ -28,6 +28,7 @@ rust_defaults {
         "libaconfigd_protos_rust",
         "libanyhow",
         "libclap",
+        "libcommand_fds",
         "libconfiginfra_framework_flags_rust",
         "libmemmap2",
         "libopenssl",
