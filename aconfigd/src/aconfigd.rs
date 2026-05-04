@@ -276,7 +276,7 @@ impl Aconfigd {
 
             if !default_package_map.exists()
                 || !default_flag_val.exists()
-                || !default_flag_val.exists()
+                || !default_flag_info.exists()
                 || !default_flag_map.exists()
             {
                 continue;
