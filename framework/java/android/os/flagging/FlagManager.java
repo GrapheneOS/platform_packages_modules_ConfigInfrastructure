@@ -30,8 +30,6 @@ import java.util.Set;
 
 /**
  * Provides write access to aconfigd-backed flag storage.
- *
- * @hide
  */
 @SystemApi
 @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)

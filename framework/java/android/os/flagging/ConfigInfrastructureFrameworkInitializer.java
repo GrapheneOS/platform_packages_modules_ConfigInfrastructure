@@ -23,8 +23,6 @@ import android.provider.flags.Flags;
 
 /**
  * Initializes framework services.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)

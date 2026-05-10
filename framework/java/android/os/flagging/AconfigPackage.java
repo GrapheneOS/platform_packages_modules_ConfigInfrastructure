@@ -229,7 +229,6 @@ public class AconfigPackage {
      * @param flagName     The name of the flag (excluding any package name prefix).
      * @param defaultValue The value to return if the flag is not found.
      * @return The boolean value of the flag, or `defaultValue` if the flag is not found.
-     * @hide
      */
     @FlaggedApi(FLAG_PUBLIC_INTERNAL_READ_API)
     @SystemApi

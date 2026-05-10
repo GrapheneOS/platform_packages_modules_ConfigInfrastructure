@@ -30,7 +30,6 @@ import android.util.Slog;
 import com.android.modules.utils.build.SdkLevel;
 import com.android.server.SystemService;
 
-/** @hide */
 @SystemApi(client = SystemApi.Client.SYSTEM_SERVER)
 public class DeviceConfigInit {
     private static final String TAG = "DEVICE_CONFIG_INIT";
@@ -48,12 +47,10 @@ public class DeviceConfigInit {
         // do not instantiate
     }
 
-    /** @hide */
     @SystemApi(client = SystemApi.Client.SYSTEM_SERVER)
     public static class Lifecycle extends SystemService {
         private DeviceConfigServiceImpl mService;
 
-        /** @hide */
         @SystemApi(client = SystemApi.Client.SYSTEM_SERVER)
         public Lifecycle(@NonNull Context context) {
             super(context);

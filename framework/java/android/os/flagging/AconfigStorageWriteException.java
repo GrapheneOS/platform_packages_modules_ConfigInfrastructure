@@ -24,8 +24,6 @@ import android.util.AndroidRuntimeException;
 
 /**
  * Exception raised when there is an error writing to aconfig flag storage.
- *
- * @hide
  */
 @SystemApi
 @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)

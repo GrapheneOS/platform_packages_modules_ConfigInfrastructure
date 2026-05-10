@@ -78,8 +78,6 @@ import java.util.concurrent.Executor;
  * Device level configuration parameters which can be tuned by a separate configuration service.
  * Namespaces that end in "_native" such as {@link #NAMESPACE_NETD_NATIVE} are intended to be used
  * by native code and should be pushed to system properties to make them accessible.
- *
- * @hide
  */
 @SystemApi
 @RavenwoodKeepWholeClass
@@ -95,8 +93,6 @@ public final class DeviceConfig {
 
     /**
      * Namespace for all accessibility related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_ACCESSIBILITY = "accessibility";
@@ -104,8 +100,6 @@ public final class DeviceConfig {
     /**
      * Namespace for activity manager related features. These features will be applied
      * immediately upon change.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_ACTIVITY_MANAGER = "activity_manager";
@@ -113,15 +107,12 @@ public final class DeviceConfig {
     /**
      * Namespace for activity manager, specific to the "component alias" feature. We needed a
      * different namespace in order to avoid phonetype from resetting it.
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_ACTIVITY_MANAGER_COMPONENT_ALIAS = "activity_manager_ca";
 
     /**
      * Namespace for features related to auto pin confirmation.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_AUTO_PIN_CONFIRMATION = "auto_pin_confirmation";
@@ -129,8 +120,6 @@ public final class DeviceConfig {
     /**
      * Namespace for all activity manager related features that are used at the native level.
      * These features are applied at reboot.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_ACTIVITY_MANAGER_NATIVE_BOOT =
@@ -138,8 +127,6 @@ public final class DeviceConfig {
 
     /**
      * Namespace for AlarmManager configurations.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_ALARM_MANAGER = "alarm_manager";
@@ -147,45 +134,36 @@ public final class DeviceConfig {
     /**
      * Namespace for all app compat related features.  These features will be applied
      * immediately upon change.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_APP_COMPAT = "app_compat";
 
     /**
      * Namespace for all app hibernation related features.
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_APP_HIBERNATION = "app_hibernation";
 
     /**
      * Namespace for all AppSearch related features.
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_APPSEARCH = "appsearch";
 
     /**
      * Namespace for app standby configurations.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_APP_STANDBY = "app_standby";
 
     /**
      * Namespace for all App Cloning related features.
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_APP_CLONING = "app_cloning";
 
     /**
      * Namespace for AttentionManagerService related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_ATTENTION_MANAGER_SERVICE = "attention_manager_service";
@@ -193,112 +171,84 @@ public final class DeviceConfig {
     /**
      * Namespace for autofill feature that provides suggestions across all apps when
      * the user interacts with input fields.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_AUTOFILL = "autofill";
 
     /**
      * Namespace for battery saver feature.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_BATTERY_SAVER = "battery_saver";
 
     /**
      * Namespace for holding battery stats configuration.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_BATTERY_STATS = "battery_stats";
 
     /**
      * Namespace for blobstore feature that allows apps to share data blobs.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_BLOBSTORE = "blobstore";
 
     /**
      * Namespace for all Bluetooth related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_BLUETOOTH = "bluetooth";
 
     /**
      * Namespace for features relating to android core experiments team internal usage.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_CORE_EXPERIMENTS_TEAM_INTERNAL = "core_experiments_team_internal";
 
     /**
      * Namespace for all camera-related features that are used at the native level.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_CAMERA_NATIVE = "camera_native";
 
     /**
      * Namespace for cellular security related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_CELLULAR_SECURITY = "cellular_security";
 
     /**
      * Namespace for features relating to clipboard.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_CLIPBOARD = "clipboard";
 
     /**
      * Namespace for all networking connectivity related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_CONNECTIVITY = "connectivity";
 
     /**
      * Namespace for CaptivePortalLogin module.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_CAPTIVEPORTALLOGIN = "captive_portal_login";
 
     /**
      * Namespace for all EdgeTpu related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_EDGETPU_NATIVE = "edgetpu_native";
 
     /**
      * Namespace for all HealthFitness related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_HEALTH_FITNESS = "health_fitness";
 
     /**
      * Namespace for Tethering module.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_TETHERING = "tethering";
@@ -306,8 +256,6 @@ public final class DeviceConfig {
 
     /**
      * Namespace for Nearby module.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_NEARBY = "nearby";
@@ -315,24 +263,18 @@ public final class DeviceConfig {
     /**
      * Namespace for content capture feature used by on-device machine intelligence
      * to provide suggestions in a privacy-safe manner.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_CONTENT_CAPTURE = "content_capture";
 
     /**
      * Namespace for credential manager.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_CREDENTIAL = "credential_manager";
 
     /**
      * Namespace for device idle configurations.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_DEVICE_IDLE = "device_idle";
@@ -341,7 +283,6 @@ public final class DeviceConfig {
      * Namespace for how dex runs. The feature requires a reboot to reach a clean state.
      *
      * @deprecated No longer used
-     * @hide
      */
     @Deprecated
     @SystemApi
@@ -350,24 +291,18 @@ public final class DeviceConfig {
     /**
      * Namespace for display manager related features. The names to access the properties in this
      * namespace should be defined in {@link android.hardware.display.DisplayManager}.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_DISPLAY_MANAGER = "display_manager";
 
     /**
      * Namespace for all Game Driver features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_GAME_DRIVER = "game_driver";
 
     /**
      * Namespace for all GPU related features.
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_ANGLE_DYNAMIC_DENYLIST)
@@ -375,8 +310,6 @@ public final class DeviceConfig {
 
     /**
      * Namespace for all HDMI Control features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_HDMI_CONTROL = "hdmi_control";
@@ -384,24 +317,18 @@ public final class DeviceConfig {
     /**
      * Namespace for all input-related features that are used at the native level.
      * These features are applied at reboot.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_INPUT_NATIVE_BOOT = "input_native_boot";
 
     /**
      * Namespace for attention-based features provided by on-device machine intelligence.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_INTELLIGENCE_ATTENTION = "intelligence_attention";
 
     /**
      * Definitions for properties related to Content Suggestions.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_INTELLIGENCE_CONTENT_SUGGESTIONS =
@@ -409,55 +336,42 @@ public final class DeviceConfig {
 
     /**
      * Namespace for JobScheduler configurations.
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_JOB_SCHEDULER = "jobscheduler";
 
     /**
      * Namespace for all lmkd related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_LMKD_NATIVE = "lmkd_native";
 
     /**
      * Namespace for all location related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_LOCATION = "location";
 
     /**
      * Namespace for all media related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_MEDIA = "media";
 
     /**
      * Namespace for all media native related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_MEDIA_NATIVE = "media_native";
 
     /**
      * Namespace for all Kernel Multi-Gen LRU feature.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_MGLRU_NATIVE = "mglru_native";
 
     /**
      * Namespace for all memory management related features.
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_MMD_DEVICE_CONFIG)
@@ -465,8 +379,6 @@ public final class DeviceConfig {
 
     /**
      * Namespace for all mmd native related features.
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_MMD_DEVICE_CONFIG)
@@ -474,31 +386,24 @@ public final class DeviceConfig {
 
     /**
      * Namespace for all netd related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_NETD_NATIVE = "netd_native";
 
     /**
      * Namespace for all Android NNAPI related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_NNAPI_NATIVE = "nnapi_native";
 
     /**
      * Namespace for all OnDevicePersonalization related feature.
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_ON_DEVICE_PERSONALIZATION = "on_device_personalization";
 
     /**
      * Namespace for features related to the Package Manager Service.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_PACKAGE_MANAGER_SERVICE = "package_manager_service";
@@ -506,24 +411,18 @@ public final class DeviceConfig {
     /**
      * Namespace for features related to the Profcollect native Service.
      * These features are applied at reboot.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_PROFCOLLECT_NATIVE_BOOT = "profcollect_native_boot";
 
     /**
      * Namespace for features related to Reboot Readiness detection.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_REBOOT_READINESS = "reboot_readiness";
 
     /**
      * Namespace for Remote Key Provisioning related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_REMOTE_KEY_PROVISIONING_NATIVE =
@@ -531,24 +430,18 @@ public final class DeviceConfig {
 
     /**
      * Namespace for Rollback flags that are applied immediately.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_ROLLBACK = "rollback";
 
     /**
      * Namespace for Rollback flags that are applied after a reboot.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_ROLLBACK_BOOT = "rollback_boot";
 
     /**
      * Namespace for Rotation Resolver Manager Service.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_ROTATION_RESOLVER = "rotation_resolver";
@@ -556,8 +449,6 @@ public final class DeviceConfig {
     /**
      * Namespace for all runtime related features that don't require a reboot to become active.
      * There are no feature flags using NAMESPACE_RUNTIME.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_RUNTIME = "runtime";
@@ -566,8 +457,6 @@ public final class DeviceConfig {
      * Namespace for all runtime related features that require system properties for accessing
      * the feature flags from C++ or Java language code. One example is the app image startup
      * cache feature use_app_image_startup_cache.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_RUNTIME_NATIVE = "runtime_native";
@@ -575,8 +464,6 @@ public final class DeviceConfig {
     /**
      * Namespace for all runtime native boot related features. Boot in this case refers to the
      * fact that the properties only take effect after rebooting the device.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_RUNTIME_NATIVE_BOOT = "runtime_native_boot";
@@ -584,55 +471,42 @@ public final class DeviceConfig {
     /**
      * Namespace for system scheduler related features. These features will be applied
      * immediately upon change.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_SCHEDULER = "scheduler";
 
     /**
      * Namespace for all SdkSandbox related features.
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_SDK_SANDBOX = "sdk_sandbox";
 
     /**
      * Namespace for settings statistics features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_SETTINGS_STATS = "settings_stats";
 
     /**
      * Namespace for all statsd java features that can be applied immediately.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_STATSD_JAVA = "statsd_java";
 
     /**
      * Namespace for all statsd java features that are applied on boot.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_STATSD_JAVA_BOOT = "statsd_java_boot";
 
     /**
      * Namespace for all statsd native features that can be applied immediately.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_STATSD_NATIVE = "statsd_native";
 
     /**
      * Namespace for all statsd native features that are applied on boot.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_STATSD_NATIVE_BOOT = "statsd_native_boot";
@@ -641,7 +515,6 @@ public final class DeviceConfig {
      * Namespace for storage-related features.
      *
      * @deprecated Replace storage namespace with storage_native_boot.
-     * @hide
      */
     @Deprecated
     @SystemApi
@@ -649,15 +522,12 @@ public final class DeviceConfig {
 
     /**
      * Namespace for storage-related features, including native and boot.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_STORAGE_NATIVE_BOOT = "storage_native_boot";
 
     /**
      * Namespace for all AdServices related features.
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_ADSERVICES = "adservices";
@@ -665,8 +535,6 @@ public final class DeviceConfig {
     /**
      * Namespace for all SurfaceFlinger features that are used at the native level.
      * These features are applied on boot or after reboot.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_SURFACE_FLINGER_NATIVE_BOOT =
@@ -674,8 +542,6 @@ public final class DeviceConfig {
 
     /**
      * Namespace for swcodec native related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_SWCODEC_NATIVE = "swcodec_native";
@@ -683,32 +549,24 @@ public final class DeviceConfig {
 
     /**
      * Namespace for System UI related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_SYSTEMUI = "systemui";
 
     /**
      * Namespace for system time and time zone detection related features / behavior.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_SYSTEM_TIME = "system_time";
 
     /**
      * Namespace for TARE configurations.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_TARE = "tare";
 
     /**
      * Telephony related properties.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_TELEPHONY = "telephony";
@@ -717,23 +575,18 @@ public final class DeviceConfig {
      * Namespace for TextClassifier related features.
      *
      * @see android.provider.Settings.Global#TEXT_CLASSIFIER_CONSTANTS
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_TEXTCLASSIFIER = "textclassifier";
 
     /**
      * Namespace for contacts provider related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_CONTACTS_PROVIDER = "contacts_provider";
 
     /**
      * Namespace for settings ui related features
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_SETTINGS_UI = "settings_ui";
@@ -743,16 +596,12 @@ public final class DeviceConfig {
      * component, but the entire system.
      *
      * The keys for this namespace are defined in {@link AndroidDeviceConfig}.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_ANDROID = "android";
 
     /**
      * Namespace for window manager related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_WINDOW_MANAGER = "window_manager";
@@ -760,32 +609,24 @@ public final class DeviceConfig {
     /**
      * Namespace for window manager features accessible by native code and
      * loaded once per boot.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_WINDOW_MANAGER_NATIVE_BOOT = "window_manager_native_boot";
 
     /**
      * Definitions for selection toolbar related functions.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_SELECTION_TOOLBAR = "selection_toolbar";
 
     /**
      * Definitions for voice interaction related functions.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_VOICE_INTERACTION = "voice_interaction";
 
     /**
      * Namespace for DevicePolicyManager related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_DEVICE_POLICY_MANAGER =
@@ -801,50 +642,39 @@ public final class DeviceConfig {
             Arrays.asList(NAMESPACE_TEXTCLASSIFIER, NAMESPACE_RUNTIME, NAMESPACE_STATSD_JAVA,
                     NAMESPACE_STATSD_JAVA_BOOT, NAMESPACE_SELECTION_TOOLBAR, NAMESPACE_AUTOFILL,
                     NAMESPACE_DEVICE_POLICY_MANAGER, NAMESPACE_CONTENT_CAPTURE);
+
     /**
      * Privacy related properties definitions.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_PRIVACY = "privacy";
 
     /**
      * Namespace for biometrics related features
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_BIOMETRICS = "biometrics";
 
     /**
      * Permission related properties definitions.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_PERMISSIONS = "permissions";
 
     /**
      * Namespace for ota related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_OTA = "ota";
 
     /**
      * Namespace for all widget related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_WIDGET = "widget";
 
     /**
      * Namespace for connectivity thermal power manager features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_CONNECTIVITY_THERMAL_POWER_MANAGER =
@@ -852,24 +682,18 @@ public final class DeviceConfig {
 
     /**
      * Namespace for configuration related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_CONFIGURATION = "configuration";
 
     /**
      * LatencyTracker properties definitions.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_LATENCY_TRACKER = "latency_tracker";
 
     /**
      * InteractionJankMonitor properties definitions.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     @SuppressLint("IntentName")
@@ -877,16 +701,12 @@ public final class DeviceConfig {
 
     /**
      * Namespace for game overlay related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_GAME_OVERLAY = "game_overlay";
 
     /**
      * Namespace for Android Virtualization Framework related features accessible by native code.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_VIRTUALIZATION_FRAMEWORK_NATIVE =
@@ -894,32 +714,24 @@ public final class DeviceConfig {
 
     /**
      * Namespace for Constrain Display APIs related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_CONSTRAIN_DISPLAY_APIS = "constrain_display_apis";
 
     /**
      * Namespace for App Compat Overrides related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_APP_COMPAT_OVERRIDES = "app_compat_overrides";
 
     /**
      * Namespace for all ultra wideband (uwb) related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_UWB = "uwb";
 
     /**
      * Namespace for AmbientContextEventManagerService related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_AMBIENT_CONTEXT_MANAGER_SERVICE =
@@ -927,8 +739,6 @@ public final class DeviceConfig {
 
     /**
      * Namespace for WearableSensingManagerService related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_WEARABLE_SENSING =
@@ -936,72 +746,54 @@ public final class DeviceConfig {
 
     /**
      * Namespace for Vendor System Native related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_VENDOR_SYSTEM_NATIVE = "vendor_system_native";
 
     /**
      * Namespace for Vendor System Native Boot related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_VENDOR_SYSTEM_NATIVE_BOOT = "vendor_system_native_boot";
 
     /**
      * Namespace for memory safety related features (e.g. MTE) that need a reboot to be applied
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_MEMORY_SAFETY_NATIVE_BOOT = "memory_safety_native_boot";
 
     /**
      * Namespace for memory safety related features (e.g. MTE)
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_MEMORY_SAFETY_NATIVE = "memory_safety_native";
 
     /**
      * Namespace for wear OS platform features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_WEAR = "wear";
 
     /**
      * Namespace for the input method manager platform features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_INPUT_METHOD_MANAGER = "input_method_manager";
 
     /**
      * Namespace for backup and restore service related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_BACKUP_AND_RESTORE = "backup_and_restore";
 
     /**
      * Namespace for ARC App Compat related features.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_ARC_APP_COMPAT = "arc_app_compat";
 
     /**
      * Namespace for remote authentication features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_REMOTE_AUTH = "remote_auth";
@@ -1012,8 +804,6 @@ public final class DeviceConfig {
      * Flags defined in this namespace are only usable on
      * {@link android.os.Build.VERSION_CODES#UPSIDE_DOWN_CAKE} and newer.
      * On older Android releases, they will not be propagated to native code.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     public static final String NAMESPACE_TETHERING_NATIVE =
@@ -1021,8 +811,6 @@ public final class DeviceConfig {
 
     /**
      * Namespace for all near field communication (nfc) related features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String NAMESPACE_NFC = "nfc";
@@ -1040,8 +828,6 @@ public final class DeviceConfig {
 
     /**
      * Sync is not disabled.
-     *
-     * @hide
      */
     @SystemApi
     public static final int SYNC_DISABLED_MODE_NONE = 0;
@@ -1049,8 +835,6 @@ public final class DeviceConfig {
     /**
      * Disabling of Config bulk update / syncing is persistent, i.e. it survives a device
      * reboot.
-     *
-     * @hide
      */
     @SystemApi
     public static final int SYNC_DISABLED_MODE_PERSISTENT = 1;
@@ -1058,8 +842,6 @@ public final class DeviceConfig {
     /**
      * Disabling of Config bulk update / syncing is not persistent, i.e. it will
      * not survive a device reboot.
-     *
-     * @hide
      */
     @SystemApi
     public static final int SYNC_DISABLED_MODE_UNTIL_REBOOT = 2;
@@ -1067,12 +849,11 @@ public final class DeviceConfig {
 
     // NOTE: this API is only used by the framework code, but using MODULE_LIBRARIES causes a
     // build-time error on CtsDeviceConfigTestCases, so it's using PRIVILEGED_APPS.
+
     /**
      * Optional argument to {@link #dump(ParcelFileDescriptor, PrintWriter, String, String[])} to
      * indicate that the next argument is a namespace. How {@code dump()} will handle that
      * argument is documented there.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.PRIVILEGED_APPS)
     @FlaggedApi(Flags.FLAG_DUMP_IMPROVEMENTS)
@@ -1099,18 +880,16 @@ public final class DeviceConfig {
 
     /**
      * Interface for monitoring callback functions.
-     *
-     * @hide
      */
     @SystemApi
     public interface MonitorCallback {
+
         /**
          * Callback for updating a namespace.
          * Reports that a config in the given namespace has changed.
          * Isn't called for {@link DeviceConfig#getPublicNamespaces() public namespaces}.
          *
          * @param updatedNamespace the namespace, within which at least one config has changed.
-         * @hide
          */
         @SystemApi
         void onNamespaceUpdate(@NonNull String updatedNamespace);
@@ -1122,7 +901,6 @@ public final class DeviceConfig {
          *
          * @param callingPackage the calling package id.
          * @param namespace the namespace, within which one of its config has been accessed.
-         * @hide
          */
         @SystemApi
         void onDeviceConfigAccess(@NonNull String callingPackage, @NonNull String namespace);
@@ -1138,7 +916,6 @@ public final class DeviceConfig {
      * @param namespace The namespace containing the property to look up.
      * @param name      The name of the property to look up.
      * @return the corresponding value, or null if not present.
-     * @hide
      */
     @SystemApi
     @Nullable
@@ -1168,7 +945,6 @@ public final class DeviceConfig {
      *     of properties already set and properties requested via the names parameter. Properties
      *     that are already set but were not requested will not be contained here. Properties that
      *     are not set, but were requested will not be contained here either.
-     * @hide
      */
     @SystemApi
     @NonNull
@@ -1207,8 +983,6 @@ public final class DeviceConfig {
      * List all stored flags.
      *
      * The keys take the form {@code namespace/name}, and the values are the flag values.
-     *
-     * @hide
      */
     @SystemApi
     @NonNull
@@ -1245,7 +1019,6 @@ public final class DeviceConfig {
      * @param defaultValue The value to return if the property does not exist or has no non-null
      *                     value.
      * @return the corresponding value, or defaultValue if none exists.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(READ_DEVICE_CONFIG)
@@ -1264,7 +1037,6 @@ public final class DeviceConfig {
      * @param defaultValue The value to return if the property does not exist or has no non-null
      *                     value.
      * @return the corresponding value, or defaultValue if none exists.
-     * @hide
      */
     @SystemApi
     public static boolean getBoolean(@NonNull String namespace, @NonNull String name,
@@ -1281,7 +1053,6 @@ public final class DeviceConfig {
      * @param defaultValue The value to return if the property does not exist, has no non-null
      *                     value, or fails to parse into an int.
      * @return the corresponding value, or defaultValue if either none exists or it does not parse.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(READ_DEVICE_CONFIG)
@@ -1306,7 +1077,6 @@ public final class DeviceConfig {
      * @param defaultValue The value to return if the property does not exist, has no non-null
      *                     value, or fails to parse into a long.
      * @return the corresponding value, or defaultValue if either none exists or it does not parse.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(READ_DEVICE_CONFIG)
@@ -1331,7 +1101,6 @@ public final class DeviceConfig {
      * @param defaultValue The value to return if the property does not exist, has no non-null
      *                     value, or fails to parse into a float.
      * @return the corresponding value, or defaultValue if either none exists or it does not parse.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(READ_DEVICE_CONFIG)
@@ -1356,8 +1125,6 @@ public final class DeviceConfig {
      *
      * Returns {@code true} if successful, or {@code false} if the storage implementation throws
      * errors.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(WRITE_DEVICE_CONFIG)
@@ -1368,8 +1135,6 @@ public final class DeviceConfig {
 
     /**
      * Clear all local sticky overrides.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(WRITE_DEVICE_CONFIG)
@@ -1382,8 +1147,6 @@ public final class DeviceConfig {
 
     /**
      * Clear local sticky override for flag {@code namespace/name}.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(WRITE_DEVICE_CONFIG)
@@ -1398,8 +1161,6 @@ public final class DeviceConfig {
      * The keys of the outer map are namespaces. They keys of the inner maps are
      * flag names. The values of the inner maps are the underlying flag values
      * (not to be confused with their overridden values).
-     *
-     * @hide
      */
     @NonNull
     @SystemApi
@@ -1442,7 +1203,6 @@ public final class DeviceConfig {
      * @param makeDefault Whether to make the new value the default one.
      * @return {@code true} if the value was set, {@code false} if the storage implementation throws
      * errors.
-     * @hide
      * @see #resetToDefaults(int, String)
      */
     @SystemApi
@@ -1465,7 +1225,6 @@ public final class DeviceConfig {
      * @param properties the complete set of properties to set for a specific namespace.
      * @throws BadConfigException if the provided properties are banned by RescueParty.
      * @return {@code true} if the values were set, {@code false} otherwise.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, WRITE_ALLOWLISTED_DEVICE_CONFIG})
@@ -1480,7 +1239,6 @@ public final class DeviceConfig {
      * @param name        The name of the property to delete.
      * @return {@code true} if the property was deleted or it did not exist in the first place.
      * Return {@code false} if the storage implementation throws errors.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, WRITE_ALLOWLISTED_DEVICE_CONFIG})
@@ -1510,7 +1268,6 @@ public final class DeviceConfig {
      *
      * @param resetMode The reset mode to use.
      * @param namespace Optionally, the specific namespace which resets will be limited to.
-     * @hide
      * @see #setProperty(String, String, String, boolean)
      */
     @SystemApi
@@ -1530,7 +1287,6 @@ public final class DeviceConfig {
      *     Settings.Config#SYNC_DISABLED_MODE_UNTIL_REBOOT}
      *
      * @see #getSyncDisabledMode()
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, READ_WRITE_SYNC_DISABLED_MODE_CONFIG})
@@ -1542,7 +1298,6 @@ public final class DeviceConfig {
      * Returns the current mode of sync disabling.
      *
      * @see #setSyncDisabledMode(int)
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {WRITE_DEVICE_CONFIG, READ_WRITE_SYNC_DISABLED_MODE_CONFIG})
@@ -1561,7 +1316,6 @@ public final class DeviceConfig {
      * @param namespace                   The namespace containing properties to monitor.
      * @param executor                    The executor which will be used to run callbacks.
      * @param onPropertiesChangedListener The listener to add.
-     * @hide
      * @see #removeOnPropertiesChangedListener(OnPropertiesChangedListener)
      */
     @SystemApi
@@ -1589,6 +1343,7 @@ public final class DeviceConfig {
 
     // NOTE: this API is only used by the framework code, but using MODULE_LIBRARIES causes a
     // build-time error on CtsDeviceConfigTestCases, so it's using PRIVILEGED_APPS.
+
     /**
      * Dumps internal state into the given {@code fd} or {@code printWriter}.
      *
@@ -1600,8 +1355,6 @@ public final class DeviceConfig {
      * @param printWriter print writer that will output the dump state.
      * @param prefix prefix added to each line
      * @param args (optional) arguments passed by {@code dumpsys}.
-     *
-     * @hide
      */
     @SystemApi(client = SystemApi.Client.PRIVILEGED_APPS)
     @FlaggedApi(Flags.FLAG_DUMP_IMPROVEMENTS)
@@ -1671,7 +1424,6 @@ public final class DeviceConfig {
      * property changes.
      *
      * @param onPropertiesChangedListener The listener to remove.
-     * @hide
      * @see #addOnPropertiesChangedListener(String, Executor, OnPropertiesChangedListener)
      */
     @SystemApi
@@ -1691,8 +1443,6 @@ public final class DeviceConfig {
      *
      * @param executor the {@link Executor} on which to invoke the callback
      * @param callback callback to set
-     *
-     * @hide
      */
     @SystemApi
     @RavenwoodThrow
@@ -1708,7 +1458,6 @@ public final class DeviceConfig {
      * Clear callback for monitoring Config table.
      * this may only be used to clear callback function registered by
      * {@link DeviceConfig#setMonitorCallback}
-     * @hide
      */
     @SystemApi
     @RavenwoodThrow
@@ -1811,7 +1560,6 @@ public final class DeviceConfig {
 
     /**
      * Returns list of namespaces that can be read without READ_DEVICE_CONFIG_PERMISSION;
-     * @hide
      */
     @SystemApi
     public static @NonNull List<String> getPublicNamespaces() {
@@ -1820,7 +1568,6 @@ public final class DeviceConfig {
 
     /**
      * Returns list of flags that can be written with adb as non-root.
-     * @hide
      */
     @SystemApi
     public static @NonNull Set<String> getAdbWritableFlags() {
@@ -1829,7 +1576,6 @@ public final class DeviceConfig {
 
     /**
      * Returns the list of namespaces in which all flags can be written with adb as non-root.
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_DEVICE_CONFIG_WRITABLE_NAMESPACES_API)
@@ -1845,8 +1591,6 @@ public final class DeviceConfig {
      * belonging to the namespace, as properties which don't change are omitted.
      * <p>
      * Override {@link #onPropertiesChanged(Properties)} to handle callbacks for changes.
-     *
-     * @hide
      */
     @SystemApi
     public interface OnPropertiesChangedListener {
@@ -1865,16 +1609,12 @@ public final class DeviceConfig {
     /**
      * Thrown by {@link #setProperties(Properties)} when a configuration is rejected. This
      * happens if RescueParty has identified a bad configuration and reset the namespace.
-     *
-     * @hide
      */
     @SystemApi
     public static class BadConfigException extends Exception {}
 
     /**
      * A mapping of properties to values, as well as a single namespace which they all belong to.
-     *
-     * @hide
      */
     @SystemApi
     public static class Properties {
@@ -1887,7 +1627,6 @@ public final class DeviceConfig {
          *
          * @param namespace The namespace these properties belong to.
          * @param keyValueMap A map between property names and property values.
-         * @hide
          */
         @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
         public Properties(@NonNull String namespace, @Nullable Map<String, String> keyValueMap) {
