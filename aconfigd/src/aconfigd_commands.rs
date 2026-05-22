@@ -15,7 +15,7 @@
  */
 
 use aconfigd_rust::aconfigd::Aconfigd;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use log::{debug, error};
 use rustutils::android::sockets;
 use std::os::fd::AsRawFd;
@@ -62,9 +62,7 @@ pub fn start_socket() -> Result<()> {
 /// initialize mainline module storage files
 pub fn init() -> Result<()> {
     let mut aconfigd = Aconfigd::new(Path::new(ACONFIGD_ROOT_DIR), Path::new(STORAGE_RECORDS));
-    if aconfig_new_storage_flags::detect_device_build_switch() {
-        aconfigd.check_for_flag_wipe()?;
-    }
+    aconfigd.check_for_flag_wipe()?;
     aconfigd.initialize_from_storage_record()?;
     aconfigd.initialize_mainline_storage()?;
     aconfigd.remove_inactive_boot_files()?;

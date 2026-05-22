@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
+use crate::AconfigdError;
 use crate::storage_files_manager::StorageFilesManager;
 use crate::utils::{
     get_build_fingerprint, get_security_patch, has_build_changed_or_regressed, read_pb_from_file,
     remove_file, write_pb_to_file,
 };
-use crate::AconfigdError;
 use aconfigd_protos::{
     ProtoFlagOverrideMessage, ProtoFlagQueryMessage, ProtoFlagQueryReturnMessage,
     ProtoListStorageMessage, ProtoListStorageMessageMsg, ProtoNewStorageMessage,
@@ -46,34 +46,26 @@ pub struct Aconfigd {
 impl Aconfigd {
     /// Constructor
     pub fn new(root_dir: &Path, records: &Path) -> Self {
-        let build_fingerprint = if aconfig_new_storage_flags::detect_device_build_switch() {
-            match get_build_fingerprint() {
-                Ok(fingerprint) => {
-                    debug!("device build fingerprint {}", fingerprint);
-                    fingerprint
-                }
-                Err(errmsg) => {
-                    debug!("failed to get device build fingerprint {}", errmsg);
-                    String::from("Error")
-                }
+        let build_fingerprint = match get_build_fingerprint() {
+            Ok(fingerprint) => {
+                debug!("device build fingerprint {}", fingerprint);
+                fingerprint
             }
-        } else {
-            String::new()
+            Err(errmsg) => {
+                debug!("failed to get device build fingerprint {}", errmsg);
+                String::from("Error")
+            }
         };
 
-        let security_patch = if aconfig_new_storage_flags::detect_device_build_switch() {
-            match get_security_patch() {
-                Ok(date) => {
-                    debug!("device security patch {}", date);
-                    date
-                }
-                Err(errmsg) => {
-                    debug!("failed to get device security patch {}", errmsg);
-                    String::from("Error")
-                }
+        let security_patch = match get_security_patch() {
+            Ok(date) => {
+                debug!("device security patch {}", date);
+                date
             }
-        } else {
-            String::new()
+            Err(errmsg) => {
+                debug!("failed to get device security patch {}", errmsg);
+                String::from("Error")
+            }
         };
 
         Self {
@@ -589,7 +581,7 @@ impl Aconfigd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{has_same_content, ContainerMock, StorageRootDirMock};
+    use crate::test_utils::{ContainerMock, StorageRootDirMock, has_same_content};
     use crate::utils::{get_files_digest, read_pb_from_file, write_pb_to_file};
     use aconfigd_protos::{
         ProtoFlagOverride, ProtoFlagOverrideType, ProtoLocalFlagOverrides,
@@ -1190,7 +1182,10 @@ mod tests {
         let result = aconfigd.handle_socket_request_from_stream(&mut stream2);
         assert!(result.is_err());
         if let Err(errmsg) = result {
-            assert_eq!("fail to parse to protobuf from bytes for socket request: Error(WireError(UnexpectedWireType(EndGroup)))", format!("{}", errmsg));
+            assert_eq!(
+                "fail to parse to protobuf from bytes for socket request: Error(WireError(UnexpectedWireType(EndGroup)))",
+                format!("{}", errmsg)
+            );
         }
     }
 
