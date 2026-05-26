@@ -726,6 +726,7 @@ final class WritableFlags {
                 "telephony/anomaly_setup_data_call_failure",
                 "telephony/auto_data_switch_availability_stability_time_threshold",
                 "telephony/auto_data_switch_validation_max_retry",
+                "telephony/com.android.internal.telephony.flags.sms_network_security_events",
                 "telephony/com.android.internal.telephony.flags.carrier_enabled_satellite_flag",
                 "telephony/com.android.internal.telephony.flags.carrier_roaming_nb_iot_ntn",
                 "telephony/com.android.internal.telephony.flags.oem_enabled_satellite_flag",
