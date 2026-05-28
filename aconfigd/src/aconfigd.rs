@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
+use crate::AconfigdError;
 use crate::storage_files_manager::StorageFilesManager;
 use crate::utils::{
     get_build_fingerprint, get_security_patch, has_build_changed_or_regressed, read_pb_from_file,
     remove_file, write_pb_to_file,
 };
-use crate::AconfigdError;
 use aconfigd_protos::{
     ProtoFlagOverrideMessage, ProtoFlagQueryMessage, ProtoFlagQueryReturnMessage,
     ProtoListStorageMessage, ProtoListStorageMessageMsg, ProtoNewStorageMessage,
@@ -300,8 +300,6 @@ impl Aconfigd {
                 &default_flag_val,
                 &default_flag_info,
             )?;
-
-            self.storage_manager.apply_all_staged_overrides(container, false)?;
         }
 
         self.storage_manager.write_persist_storage_records_to_file(
@@ -309,6 +307,12 @@ impl Aconfigd {
             &self.security_patch,
             &self.persist_storage_records,
         )?;
+
+        self.storage_manager.apply_staged_ota_flags()?;
+
+        for container in dirs_to_visit.iter() {
+            self.storage_manager.apply_all_staged_overrides(container, false)?;
+        }
 
         Ok(())
     }
@@ -589,7 +593,7 @@ impl Aconfigd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{has_same_content, ContainerMock, StorageRootDirMock};
+    use crate::test_utils::{ContainerMock, StorageRootDirMock, has_same_content};
     use crate::utils::{get_files_digest, read_pb_from_file, write_pb_to_file};
     use aconfigd_protos::{
         ProtoFlagOverride, ProtoFlagOverrideType, ProtoLocalFlagOverrides,
@@ -1190,7 +1194,10 @@ mod tests {
         let result = aconfigd.handle_socket_request_from_stream(&mut stream2);
         assert!(result.is_err());
         if let Err(errmsg) = result {
-            assert_eq!("fail to parse to protobuf from bytes for socket request: Error(WireError(UnexpectedWireType(EndGroup)))", format!("{}", errmsg));
+            assert_eq!(
+                "fail to parse to protobuf from bytes for socket request: Error(WireError(UnexpectedWireType(EndGroup)))",
+                format!("{}", errmsg)
+            );
         }
     }
 
