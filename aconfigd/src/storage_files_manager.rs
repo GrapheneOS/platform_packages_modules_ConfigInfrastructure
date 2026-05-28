@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
+use crate::AconfigdError;
 use crate::storage_files::{FlagSnapshot, StorageFiles};
 use crate::utils::{get_files_digest, read_pb_from_file, remove_file, write_pb_to_file};
-use crate::AconfigdError;
 use aconfig_storage_file::FlagInfoBit;
 use aconfigd_protos::{
     ProtoFlagOverride, ProtoFlagOverrideType, ProtoLocalFlagOverrides, ProtoOTAFlagStagingMessage,
@@ -303,7 +303,7 @@ impl StorageFilesManager {
     }
 
     /// Read staged ota flags
-    fn get_ota_flags(&mut self) -> Result<Option<Vec<ProtoFlagOverride>>, AconfigdError> {
+    fn get_ota_flags(&mut self) -> Result<Option<ProtoOTAFlagStagingMessage>, AconfigdError> {
         let ota_pb_file = self.root_dir.join("flags/ota.pb");
         if !ota_pb_file.exists() {
             debug!("no OTA flags staged, skip");
@@ -311,13 +311,13 @@ impl StorageFilesManager {
         }
 
         let ota_flags_pb = read_pb_from_file::<ProtoOTAFlagStagingMessage>(&ota_pb_file)?;
-        if let Some(target_build_id) = ota_flags_pb.build_id {
+        if let Some(target_build_id) = ota_flags_pb.build_id.clone() {
             let device_build_id =
                 rustutils::android::system_properties::read("ro.build.fingerprint")
                     .map_err(|errmsg| AconfigdError::FailToReadBuildFingerPrint { errmsg })?;
             if device_build_id == Some(target_build_id.clone()) {
                 remove_file(&ota_pb_file)?;
-                Ok(Some(ota_flags_pb.overrides))
+                Ok(Some(ota_flags_pb))
             } else {
                 debug!(
                     "fingerprint mismatch between OTA flag staging {}, and device {}",
@@ -335,9 +335,9 @@ impl StorageFilesManager {
 
     /// Apply staged ota flags
     pub(crate) fn apply_staged_ota_flags(&mut self) -> Result<(), AconfigdError> {
-        if let Some(flags) = self.get_ota_flags()? {
+        if let Some(ota_flags) = self.get_ota_flags()? {
             debug!("apply staged OTA flags");
-            for flag in flags.iter() {
+            for flag in ota_flags.overrides.iter() {
                 if let Err(errmsg) = self.override_flag_value(
                     flag.package_name(),
                     flag.flag_name(),
@@ -552,7 +552,7 @@ impl StorageFilesManager {
 mod tests {
     use super::*;
     use crate::storage_files::StorageRecord;
-    use crate::test_utils::{has_same_content, ContainerMock, StorageRootDirMock};
+    use crate::test_utils::{ContainerMock, StorageRootDirMock, has_same_content};
     use crate::utils::{copy_file, get_files_digest, read_pb_from_file};
     use aconfig_storage_file::{FlagValueSummary, StoredFlagType};
     use aconfigd_protos::ProtoFlagOverride;
@@ -1089,9 +1089,9 @@ mod tests {
         )
         .unwrap();
         let staged_ota_flags = manager.get_ota_flags().unwrap().unwrap();
-        assert_eq!(staged_ota_flags.len(), 2);
-        assert_eq!(staged_ota_flags[0], flag1);
-        assert_eq!(staged_ota_flags[1], flag2);
+        assert_eq!(staged_ota_flags.overrides.len(), 2);
+        assert_eq!(staged_ota_flags.overrides[0], flag1);
+        assert_eq!(staged_ota_flags.overrides[1], flag2);
         assert!(!root_dir.flags_dir.join("ota.pb").exists());
     }
 
