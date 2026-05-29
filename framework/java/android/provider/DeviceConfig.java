@@ -964,8 +964,14 @@ public final class DeviceConfig {
     }
 
     private static void applyOverrides(@NonNull Properties properties) {
-        Properties overrides =
-                getPropertiesWithoutOverrides(DEVICE_CONFIG_OVERRIDES_NAMESPACE);
+        Properties overrides;
+        try {
+            overrides = getPropertiesWithoutOverrides(DEVICE_CONFIG_OVERRIDES_NAMESPACE);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Cannot read overrides namespace due to lack of permission: "
+                    + e.getMessage());
+            return;
+        }
 
         final String prefix = properties.getNamespace() + ':';
         final int prefixLength = prefix.length();
