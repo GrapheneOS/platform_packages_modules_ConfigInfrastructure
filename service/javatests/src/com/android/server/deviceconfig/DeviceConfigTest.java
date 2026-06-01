@@ -99,6 +99,20 @@ public final class DeviceConfigTest {
         }
     }
 
+    @Test
+    public void testGetProperties_publicNamespace_doesNotCrash() {
+        // Verifies that reading a public namespace does not crash.
+        // This covers the scenario where a caller might lack READ_DEVICE_CONFIG permission,
+        // in which case reading the private overrides namespace inside applyOverrides()
+        // throws a SecurityException that should be gracefully caught.
+        Properties properties = DeviceConfig.getProperties(DeviceConfig.NAMESPACE_TEXTCLASSIFIER);
+
+        expect.withMessage("getProperties() should return a non-null Properties object")
+                .that(properties).isNotNull();
+        expect.withMessage("getProperties() should return the correct namespace")
+                .that(properties.getNamespace()).isEqualTo(DeviceConfig.NAMESPACE_TEXTCLASSIFIER);
+    }
+
     private String dump(String...args) throws IOException {
         try (StringWriter sw = new StringWriter()) {
             PrintWriter pw = new PrintWriter(sw);
