@@ -21,7 +21,6 @@ rust_defaults {
     edition: "2021",
     lints: "none",
     rustlibs: [
-        "libaconfig_new_storage_flags_rust",
         "libaconfig_storage_file",
         "libaconfig_storage_read_api",
         "libaconfig_storage_write_api",
@@ -49,6 +48,9 @@ rust_library {
     crate_name: "aconfigd_rust",
     defaults: ["aconfigd_rust.defaults"],
     srcs: ["src/lib.rs"],
+    rustlibs: [
+        "libaconfig_new_storage_flags_rust",
+    ],
 }
 
 rust_binary {
@@ -77,6 +79,7 @@ rust_test {
     defaults: ["aconfigd_rust.defaults"],
     srcs: ["src/lib.rs"],
     rustlibs: [
+        "libaconfig_new_storage_flags_rust_test",
         "libtempfile",
     ],
     data: [
@@ -104,3 +107,5 @@ rust_aconfig_library {
     min_sdk_version: "34",
     host_supported: true,
 }
+
+
