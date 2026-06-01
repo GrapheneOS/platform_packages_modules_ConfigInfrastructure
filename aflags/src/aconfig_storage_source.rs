@@ -12,7 +12,7 @@ use anyhow::anyhow;
 use anyhow::Result;
 use protobuf::Message;
 use protobuf::SpecialFields;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
@@ -197,6 +197,15 @@ impl FlagSource for AconfigStorageSource {
         let system_messages = send_list_flags_command(AconfigdSocket::System);
         let mainline_messages = send_list_flags_command(AconfigdSocket::Mainline);
 
+        if configinfra_framework_flags_rust::aflags_debug_improvements() {
+            if let Err(ref err) = system_messages {
+                log::warn!("failed to read from system socket: {err}");
+            }
+            if let Err(ref err) = mainline_messages {
+                log::warn!("failed to read from mainline socket: {err}");
+            }
+        }
+
         let mut all_messages = vec![];
         if let Ok(system_messages) = system_messages {
             all_messages.extend_from_slice(&system_messages);
@@ -214,13 +223,28 @@ impl FlagSource for AconfigStorageSource {
             .into_iter()
             .map(|query_message| convert(query_message.clone(), &container_map))
             .collect();
-        let socket_flags: Result<Vec<Flag>> = socket_flags.into_iter().collect();
+        let socket_flags = socket_flags.into_iter().collect::<Result<Vec<Flag>>>()?;
+
+        if configinfra_framework_flags_rust::aflags_debug_improvements() {
+            let proto_flag_names: HashSet<String> =
+                flag_defaults.iter().map(flag_qualified_name).collect();
+            let socket_flag_names: HashSet<String> =
+                socket_flags.iter().map(flag_qualified_name).collect();
+
+            for name in socket_flag_names.difference(&proto_flag_names) {
+                log::warn!("Discrepancy: Flag {name} is present in aconfig storage (socket) but missing from proto defaults");
+            }
+
+            for name in proto_flag_names.difference(&socket_flag_names) {
+                log::warn!("Discrepancy: Flag {name} is present in proto defaults but missing from aconfig storage (socket)");
+            }
+        }
 
         // Load the defaults from the on-device protos.
         // If the sockets are unavailable, just display the proto defaults.
         let mut flags = flag_defaults.clone();
         let name_to_socket_flag: HashMap<String, Flag> =
-            socket_flags?.into_iter().map(|p| (flag_qualified_name(&p), p)).collect();
+            socket_flags.into_iter().map(|p| (flag_qualified_name(&p), p)).collect();
         flags.iter_mut().for_each(|flag| {
             if let Some(socket_flag) = name_to_socket_flag.get(&flag_qualified_name(flag)) {
                 // socket flags do not contain storage backend and namespace  information,
@@ -249,9 +273,20 @@ impl FlagSource for AconfigStorageSource {
             return Err(anyhow!(format!("invalid flag name: {qualified_name}")));
         };
 
-        let _ = send_override_command(AconfigdSocket::System, package, flag_name, value, immediate);
-        let _ =
+        let system_res =
+            send_override_command(AconfigdSocket::System, package, flag_name, value, immediate);
+        let mainline_res =
             send_override_command(AconfigdSocket::Mainline, package, flag_name, value, immediate);
+
+        if configinfra_framework_flags_rust::aflags_debug_improvements() {
+            if let Err(ref err) = system_res {
+                log::warn!("failed to override flag on system socket: {err}");
+            }
+            if let Err(ref err) = mainline_res {
+                log::warn!("failed to override flag on mainline socket: {err}");
+            }
+        }
+
         Ok(())
     }
 
@@ -281,8 +316,17 @@ impl FlagSource for AconfigStorageSource {
             special_fields: SpecialFields::new(),
         };
 
-        let _ = write_socket_messages(AconfigdSocket::Mainline, socket_message.clone());
-        let _ = write_socket_messages(AconfigdSocket::System, socket_message);
+        let mainline_res = write_socket_messages(AconfigdSocket::Mainline, socket_message.clone());
+        let system_res = write_socket_messages(AconfigdSocket::System, socket_message);
+
+        if configinfra_framework_flags_rust::aflags_debug_improvements() {
+            if let Err(ref err) = system_res {
+                log::warn!("failed to unset flag on system socket: {err}");
+            }
+            if let Err(ref err) = mainline_res {
+                log::warn!("failed to unset flag on mainline socket: {err}");
+            }
+        }
 
         Ok(())
     }
