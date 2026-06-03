@@ -16,6 +16,8 @@
 
 package com.android.internal.util.configinfrastructure;
 
+import android.annotation.Hide;
+
 import dalvik.system.VMRuntime;
 
 import java.io.File;
@@ -27,9 +29,8 @@ import java.io.File;
  * <code>atest FrameworksUtilTestsRavenwood:com.android.internal.util.ArrayUtilsTest</code> This is
  * copied from frameworks/base/core/java/com/android/internal/util/ArrayUtils.java. Any major
  * bugfixes in the original ArrayUtils should be copied here.
- *
- * @hide
  */
+@Hide
 @android.ravenwood.annotation.RavenwoodKeepWholeClass
 public class ArrayUtils {
     private static final int CACHE_SIZE = 73;

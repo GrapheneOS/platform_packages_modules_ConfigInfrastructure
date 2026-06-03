@@ -28,6 +28,7 @@ import android.aconfig.storage.FlagTable;
 import android.aconfig.storage.FlagValueList;
 import android.aconfig.storage.PackageTable;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
 import android.os.Build;
@@ -101,7 +102,7 @@ public class AconfigPackage {
 
     private PlatformAconfigPackage mPlatformAconfigPackage = null;
 
-    /** @hide */
+    @Hide
     static final Map<String, StorageFilesBundle> sStorageFilesCache = new HashMap<>();
 
     private AconfigPackage() {

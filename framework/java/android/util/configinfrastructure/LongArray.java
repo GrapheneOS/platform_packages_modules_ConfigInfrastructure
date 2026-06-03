@@ -16,6 +16,7 @@
 
 package android.util.configinfrastructure;
 
+import android.annotation.Hide;
 import android.compat.annotation.UnsupportedAppUsage;
 import android.os.Build;
 
@@ -26,9 +27,8 @@ import com.android.internal.util.configinfrastructure.ArrayUtils;
  *
  * <p>This is copied from frameworks/base/core/java/android/util/LongArray.java so ConfigInfra can
  * use ProtoInputStream. Any major bugfixes in the original LongArray should be copied here.
- *
- * @hide
  */
+@Hide
 @android.ravenwood.annotation.RavenwoodKeepWholeClass
 public class LongArray implements Cloneable {
     private static final int MIN_CAPACITY_INCREMENT = 12;

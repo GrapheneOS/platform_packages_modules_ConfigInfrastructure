@@ -16,6 +16,7 @@
 
 package com.android.server.deviceconfig;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.content.Context;
 import android.os.ParcelFileDescriptor;
@@ -34,9 +35,8 @@ import com.android.modules.utils.BasicShellCommandHandler;
 /**
  * DeviceConfig Service implementation (updatable via Mainline) that uses a SQLite database as a storage mechanism
  * for the configuration values.
- *
- * @hide
  */
+@Hide
 public class DeviceConfigServiceImpl extends IDeviceConfigManager.Stub {
     private final DeviceConfigDbAdapter mDbAdapter;
 

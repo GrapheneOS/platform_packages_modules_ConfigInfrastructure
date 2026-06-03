@@ -5,6 +5,8 @@ import static com.android.server.deviceconfig.Flags.useDescriptiveLogMessage;
 import java.io.IOException;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
+import android.annotation.Hide;
+
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.HashMap;
@@ -63,7 +65,7 @@ public class DeviceConfigInit {
             applyBootstrapValues();
         }
 
-        /** @hide */
+        @Hide
         @Override
         public void onStart() {
             DeviceConfig.Properties overrideProperties =

@@ -17,6 +17,7 @@
 package android.os.flagging;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
@@ -35,11 +36,11 @@ import java.util.Set;
 @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)
 @SystemService(FlagManager.FLAG_SERVICE_NAME)
 public final class FlagManager {
+
     /**
      * Create a new FlagManager.
-     *
-     * @hide
      */
+    @Hide
     @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)
     public FlagManager(@NonNull Context unusedContext) {}
 
@@ -48,8 +49,8 @@ public final class FlagManager {
      * android.os.flagging.FlagManager} for pushing flag values to aconfig.
      *
      * @see Context#getSystemService(String)
-     * @hide
      */
+    @Hide
     @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)
     public static final String FLAG_SERVICE_NAME = "flag";
 

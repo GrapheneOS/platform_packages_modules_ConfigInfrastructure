@@ -16,6 +16,7 @@
 
 package android.provider;
 
+import android.annotation.Hide;
 import android.ravenwood.annotation.RavenwoodKeepWholeClass;
 import android.util.ArraySet;
 
@@ -30,8 +31,8 @@ import java.util.Set;
  * the list, create a change and tag the OWNER. In the commit message, include a
  * description of the flag's functionality, and a justification for why it needs to be
  * allowlisted.
- * @hide
  */
+@Hide
 @RavenwoodKeepWholeClass
 final class WritableNamespaces {
     public static final Set<String> ALLOWLIST =

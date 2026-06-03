@@ -16,6 +16,7 @@
 
 package android.util.configinfrastructure.proto;
 
+import android.annotation.Hide;
 import android.util.configinfrastructure.LongArray;
 
 import java.io.IOException;
@@ -66,9 +67,8 @@ import java.util.Objects;
  * This is copied from frameworks/base/core/java/android/util/proto/ProtoInputStream.java
  * so ConfigInfra can use ProtoInputStream. Any major bugfixes in the original
  * ProtoInputStream should be copied here.
- *
- * @hide
  */
+@Hide
 @android.ravenwood.annotation.RavenwoodKeepWholeClass
 public final class ProtoInputStream extends ProtoStream {
 

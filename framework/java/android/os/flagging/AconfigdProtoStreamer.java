@@ -16,6 +16,7 @@
 
 package android.os.flagging;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.internal.configinfra.aconfigd.x.Aconfigd.StorageRequestMessage;
@@ -40,9 +41,8 @@ import java.util.Set;
  * Writes messages to aconfigd, and parses responses.
  *
  * <p>Uses ProtoInputStream, rather than a proto lite lib.
- *
- * @hide
  */
+@Hide
 public final class AconfigdProtoStreamer {
     private static final String SYSTEM_SOCKET_ADDRESS = "aconfigd_system";
     private static final String MAINLINE_SOCKET_ADDRESS = "aconfigd_mainline";
@@ -51,9 +51,8 @@ public final class AconfigdProtoStreamer {
 
     /**
      * Create a new AconfigdProtoStreamer.
-     *
-     * @hide
      */
+    @Hide
     public AconfigdProtoStreamer() {}
 
     /**
@@ -61,8 +60,8 @@ public final class AconfigdProtoStreamer {
      *
      * @param flags the set of flag names to remove local overrides for
      * @param removeType the type of removal: immediately, or on reboot
-     * @hide
      */
+    @Hide
     public void sendClearFlagOverrideRequests(@NonNull Set<String> flags, long removeType)
             throws IOException {
         ProtoOutputStream requestOutputStream = new ProtoOutputStream();
@@ -93,8 +92,8 @@ public final class AconfigdProtoStreamer {
      *
      * @param flags a map from flag names to the values that will be staged
      * @param buildFingerprint the build fingerprint on which the values will be un-staged
-     * @hide
      */
+    @Hide
     public void sendOtaFlagOverrideRequests(
             @NonNull Map<String, Boolean> flags, @NonNull String buildFingerprint)
             throws IOException {
@@ -123,9 +122,8 @@ public final class AconfigdProtoStreamer {
 
     /**
      * Send flag override requests to aconfigd, and parse the response.
-     *
-     * @hide
      */
+    @Hide
     public void sendFlagOverrideRequests(@NonNull Map<String, Boolean> flags, long overrideType)
             throws IOException {
         ProtoOutputStream requestOutputStream = new ProtoOutputStream();

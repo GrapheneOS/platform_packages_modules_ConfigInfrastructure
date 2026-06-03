@@ -16,15 +16,16 @@
 
 package android.util.configinfrastructure.proto;
 
+import android.annotation.Hide;
+
 /**
  * Thrown when there is an error parsing protobuf data.
  *
  *
  * This is copied from frameworks/base/core/java/android/util/proto/ProtoParseException.java.
  * Any major bugfixes in the original ProtoParseException should be copied here.
- *
- * @hide
  */
+@Hide
 @android.ravenwood.annotation.RavenwoodKeepWholeClass
 public class ProtoParseException extends RuntimeException {
 

@@ -16,6 +16,7 @@
 
 package com.android.server.deviceconfig;
 
+import android.annotation.Hide;
 import android.annotation.SuppressLint;
 import android.provider.DeviceConfig;
 import android.util.Slog;
@@ -26,9 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
-/**
- * @hide
- */
+@Hide
 public class DeviceConfigBootstrapValues {
     private static final String TAG = "DeviceConfig";
     private static final String SYSTEM_OVERRIDES_PATH = "file:///system/etc/device-config-defaults";

@@ -25,6 +25,7 @@ import static android.Manifest.permission.DUMP;
 import android.Manifest;
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -86,9 +87,8 @@ public final class DeviceConfig {
 
     /**
      * The name of the service that provides the logic to these APIs
-     *
-     * @hide
      */
+    @Hide
     public static final String SERVICE_NAME = "device_config_updatable";
 
     /**
@@ -640,9 +640,8 @@ public final class DeviceConfig {
 
     /**
      * List of namespaces which can be read without READ_DEVICE_CONFIG permission
-     *
-     * @hide
      */
+    @Hide
     @NonNull
     private static final List<String> PUBLIC_NAMESPACES =
             Arrays.asList(NAMESPACE_TEXTCLASSIFIER, NAMESPACE_RUNTIME, NAMESPACE_STATSD_JAVA,
@@ -818,8 +817,8 @@ public final class DeviceConfig {
 
     /**
      * The modes that can be used when disabling syncs to the 'config' settings.
-     * @hide
      */
+    @Hide
     @IntDef(prefix = "SYNC_DISABLED_MODE_",
             value = { SYNC_DISABLED_MODE_NONE, SYNC_DISABLED_MODE_PERSISTENT,
                     SYNC_DISABLED_MODE_UNTIL_REBOOT })
@@ -1771,9 +1770,8 @@ public final class DeviceConfig {
 
         /**
          * Returns a map with the underlying property values defined by this object
-         *
-         * @hide
          */
+        @Hide
         public @NonNull Map<String, String> getPropertyValues() {
             return Collections.unmodifiableMap(mMap);
         }

@@ -16,6 +16,7 @@
 
 package android.provider;
 
+import android.annotation.Hide;
 import android.content.ContentResolver;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
@@ -32,9 +33,8 @@ import java.util.Map;
 
 /**
  * TODO: want to change the package of this class
- *
- * @hide
  */
+@Hide
 public class SettingsConfigDataStore implements DeviceConfigDataStore {
     @Override
     public @NonNull Map<String, String> getAllProperties() {

@@ -16,6 +16,7 @@
 
 package android.provider;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 
@@ -26,9 +27,7 @@ import android.provider.aidl.IDeviceConfigManager;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * @hide
- */
+@Hide
 @SystemService(DeviceConfig.SERVICE_NAME)
 public class DeviceConfigManager {
 

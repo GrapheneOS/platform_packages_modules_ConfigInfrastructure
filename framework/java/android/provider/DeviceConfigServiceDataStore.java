@@ -16,6 +16,7 @@
 
 package android.provider;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.ContentResolver;
@@ -28,9 +29,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.concurrent.Executor;
 
-/**
- * @hide
- */
+@Hide
 public class DeviceConfigServiceDataStore /*implements DeviceConfigDataStore*/ {
 
     private static final boolean DEBUG = false;
