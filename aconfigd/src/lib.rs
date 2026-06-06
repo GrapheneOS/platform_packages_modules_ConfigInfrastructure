@@ -153,5 +153,19 @@ pub enum AconfigdError {
     FailToWriteToSocket { errmsg: std::io::Error },
 
     #[error("fail to read device build fingerpirnt: {:?}", .errmsg)]
-    FailToReadBuildFingerPrint { errmsg: rustutils::system_properties::PropertyWatcherError },
+    FailToReadBuildFingerPrint {
+        errmsg: rustutils::android::system_properties::PropertyWatcherError,
+    },
+
+    #[error("fail to read system property {:?}: {:?}", .name,.errmsg)]
+    FailToReadSystemProperty {
+        name: String,
+        errmsg: rustutils::android::system_properties::PropertyWatcherError,
+    },
+
+    #[error("fail to write system property {:?}: {:?}", .name,.errmsg)]
+    FailToWriteSystemProperty {
+        name: String,
+        errmsg: rustutils::android::system_properties::PropertyWatcherError,
+    },
 }

@@ -17,6 +17,7 @@
 package android.provider;
 
 import android.annotation.CallbackExecutor;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.ContentResolver;
@@ -26,9 +27,7 @@ import android.provider.DeviceConfig;
 import java.util.concurrent.Executor;
 import java.util.Map;
 
-/**
- *  @hide
- */
+@Hide
 public interface DeviceConfigDataStore {
     @NonNull Map<String, String> getAllProperties();
 

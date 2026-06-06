@@ -4,7 +4,6 @@ import android.annotation.SystemApi;
 
 /**
  * This class reports the readiness of the updatable code to be used.
- * @hide
  */
 @SystemApi
 public final class UpdatableDeviceConfigServiceReadiness {

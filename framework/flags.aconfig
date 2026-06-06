@@ -2,27 +2,18 @@ package: "android.provider.flags"
 container: "com.android.configinfrastructure"
 
 flag {
-  name: "new_storage_writer_system_api"
-  namespace: "core_experiments_team_internal"
-  description: "API flag for writing new storage"
-  bug: "367765164"
-  is_fixed_read_only: true
+  name: "angle_dynamic_denylist"
+  namespace: "gpu"
+  description: "Support dynamic ANGLE denylist"
+  bug: "424013800"
   is_exported: true
 }
 
 flag {
-  name: "read_platform_from_platform_api"
+  name: "new_storage_writer_system_api"
   namespace: "core_experiments_team_internal"
-  description: "read the platform related flags from the platform api"
-  bug: "383743394"
-  is_fixed_read_only: true
-}
-
-flag {
-  name: "stage_flags_for_build"
-  namespace: "core_experiments_team_internal"
-  description: "API flag for stageFlagsForBuild"
-  bug: "360384952"
+  description: "API flag for writing new storage"
+  bug: "367765164"
   is_fixed_read_only: true
   is_exported: true
 }
@@ -53,31 +44,11 @@ flag {
 }
 
 flag {
-  name: "enable_immediate_clear_override_bugfix"
-  namespace: "core_experiments_team_internal"
-  description: "Bugfix flag to allow clearing a local override immediately"
-  bug: "387316969"
-  metadata {
-    purpose: PURPOSE_BUGFIX
-  }
-}
-
-flag {
   name: "mmd_device_config"
   namespace: "core_experiments_team_internal"
   description: "Enable device config usages for mmd"
   bug: "375431994"
   is_exported: true
-}
-
-flag {
-  name: "use_proto_input_stream"
-  namespace: "core_experiments_team_internal"
-  description: "Use ProtoInputStream to deserialize protos instead of proto lite lib."
-  bug: "390667838"
-  metadata {
-    purpose: PURPOSE_BUGFIX
-  }
 }
 
 flag {
@@ -94,4 +65,25 @@ flag {
   bug: "417540341"
   is_fixed_read_only: true
   is_exported: true
+}
+
+flag {
+  name: "aflags_debug_improvements"
+  namespace: "core_experiments_team_internal"
+  description: "Flag to enable debuggability improvements for aflags"
+  bug: "473526294"
+}
+
+flag {
+  name: "aflags_list_proto"
+  namespace: "core_experiments_team_internal"
+  description: "Flag to enable --format proto for aflags list command"
+  bug: "314981157"
+}
+
+flag {
+  name: "aconfig_telemetry_mainline"
+  namespace: "core_experiments_team_internal"
+  description: "Collect some stability and performance metrics in mainline flagging code."
+  bug: "487681040"
 }

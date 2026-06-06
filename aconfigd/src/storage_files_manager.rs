@@ -14,14 +14,15 @@
  * limitations under the License.
  */
 
+use crate::AconfigdError;
 use crate::storage_files::{FlagSnapshot, StorageFiles};
 use crate::utils::{get_files_digest, read_pb_from_file, remove_file, write_pb_to_file};
-use crate::AconfigdError;
+use aconfig_storage_file::FlagInfoBit;
 use aconfigd_protos::{
     ProtoFlagOverride, ProtoFlagOverrideType, ProtoLocalFlagOverrides, ProtoOTAFlagStagingMessage,
     ProtoPersistStorageRecord, ProtoPersistStorageRecords, ProtoRemoveOverrideType,
 };
-use log::debug;
+use log::{debug, warn};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -144,7 +145,10 @@ impl StorageFilesManager {
         for f in server_overrides.iter() {
             let context = storage_files.get_package_flag_context(&f.package_name, &f.flag_name)?;
             if context.flag_exists {
-                storage_files.stage_server_override(&context, &f.flag_value)?;
+                let attribute = storage_files.get_flag_attribute(&context)?;
+                if (attribute & FlagInfoBit::IsReadWrite as u8) != 0 {
+                    storage_files.stage_server_override(&context, &f.flag_value)?;
+                }
             }
         }
 
@@ -155,8 +159,11 @@ impl StorageFilesManager {
             let context =
                 storage_files.get_package_flag_context(f.package_name(), f.flag_name())?;
             if context.flag_exists {
-                storage_files.stage_local_override(&context, f.flag_value())?;
-                new_pb.overrides.push(f);
+                let attribute = storage_files.get_flag_attribute(&context)?;
+                if (attribute & FlagInfoBit::IsReadWrite as u8) != 0 {
+                    storage_files.stage_local_override(&context, f.flag_value())?;
+                    new_pb.overrides.push(f);
+                }
             }
         }
         write_pb_to_file::<ProtoLocalFlagOverrides>(
@@ -212,11 +219,12 @@ impl StorageFilesManager {
     pub(crate) fn apply_all_staged_overrides(
         &mut self,
         container: &str,
+        fsync_required: bool,
     ) -> Result<(), AconfigdError> {
         let storage_files = self
             .get_storage_files(container)
             .ok_or(AconfigdError::FailToGetStorageFiles { container: container.to_string() })?;
-        storage_files.apply_all_staged_overrides()?;
+        storage_files.apply_all_staged_overrides(fsync_required)?;
         Ok(())
     }
 
@@ -241,6 +249,7 @@ impl StorageFilesManager {
                 &record.default_flag_info,
             )?;
         }
+        self.update_bootloader()?;
         Ok(())
     }
 
@@ -289,11 +298,12 @@ impl StorageFilesManager {
             }
         }
 
+        self.update_bootloader()?;
         Ok(())
     }
 
     /// Read staged ota flags
-    fn get_ota_flags(&mut self) -> Result<Option<Vec<ProtoFlagOverride>>, AconfigdError> {
+    fn get_ota_flags(&mut self) -> Result<Option<ProtoOTAFlagStagingMessage>, AconfigdError> {
         let ota_pb_file = self.root_dir.join("flags/ota.pb");
         if !ota_pb_file.exists() {
             debug!("no OTA flags staged, skip");
@@ -301,12 +311,13 @@ impl StorageFilesManager {
         }
 
         let ota_flags_pb = read_pb_from_file::<ProtoOTAFlagStagingMessage>(&ota_pb_file)?;
-        if let Some(target_build_id) = ota_flags_pb.build_id {
-            let device_build_id = rustutils::system_properties::read("ro.build.fingerprint")
-                .map_err(|errmsg| AconfigdError::FailToReadBuildFingerPrint { errmsg })?;
+        if let Some(target_build_id) = ota_flags_pb.build_id.clone() {
+            let device_build_id =
+                rustutils::android::system_properties::read("ro.build.fingerprint")
+                    .map_err(|errmsg| AconfigdError::FailToReadBuildFingerPrint { errmsg })?;
             if device_build_id == Some(target_build_id.clone()) {
                 remove_file(&ota_pb_file)?;
-                Ok(Some(ota_flags_pb.overrides))
+                Ok(Some(ota_flags_pb))
             } else {
                 debug!(
                     "fingerprint mismatch between OTA flag staging {}, and device {}",
@@ -324,9 +335,10 @@ impl StorageFilesManager {
 
     /// Apply staged ota flags
     pub(crate) fn apply_staged_ota_flags(&mut self) -> Result<(), AconfigdError> {
-        if let Some(flags) = self.get_ota_flags()? {
+        if let Some(ota_flags) = self.get_ota_flags()? {
             debug!("apply staged OTA flags");
-            for flag in flags.iter() {
+            let mut unstaged_flags = Vec::new();
+            for flag in ota_flags.overrides.iter() {
                 if let Err(errmsg) = self.override_flag_value(
                     flag.package_name(),
                     flag.flag_name(),
@@ -339,7 +351,20 @@ impl StorageFilesManager {
                         flag.flag_name(),
                         errmsg
                     );
+                    unstaged_flags.push(flag.clone());
                 }
+            }
+
+            if !unstaged_flags.is_empty()
+                && aconfig_new_storage_flags::writeback_unstaged_ota_flags()
+            {
+                let ota_pb_file = self.root_dir.join("flags/ota.pb");
+                let mut new_ota_flags = ProtoOTAFlagStagingMessage::new();
+                if let Some(build_id) = ota_flags.build_id.clone() {
+                    new_ota_flags.set_build_id(build_id);
+                }
+                new_ota_flags.overrides = unstaged_flags;
+                write_pb_to_file::<ProtoOTAFlagStagingMessage>(&new_ota_flags, &ota_pb_file)?;
             }
         }
         Ok(())
@@ -348,6 +373,8 @@ impl StorageFilesManager {
     /// Write persist storage records to file
     pub(crate) fn write_persist_storage_records_to_file(
         &self,
+        build_fingerprint: &str,
+        security_patch: &str,
         file: &Path,
     ) -> Result<(), AconfigdError> {
         debug!("writing updated storage records {}", file.display().to_string());
@@ -368,6 +395,8 @@ impl StorageFilesManager {
                 entry
             })
             .collect();
+        pb.set_build_fingerprint(String::from(build_fingerprint));
+        pb.set_security_patch(String::from(security_patch));
         write_pb_to_file(&pb, file)
     }
 
@@ -388,7 +417,9 @@ impl StorageFilesManager {
 
         let context = storage_files.get_package_flag_context(package, flag)?;
         let immediate = remove_override_type == ProtoRemoveOverrideType::REMOVE_LOCAL_IMMEDIATE;
-        storage_files.remove_local_override(&context, immediate)
+        storage_files.remove_local_override(&context, immediate)?;
+        self.update_bootloader()?;
+        Ok(())
     }
 
     /// Remove all local overrides
@@ -397,6 +428,7 @@ impl StorageFilesManager {
         for storage_files in self.all_storage_files.values_mut() {
             storage_files.remove_all_local_overrides()?;
         }
+        self.update_bootloader()?;
         Ok(())
     }
 
@@ -465,13 +497,76 @@ impl StorageFilesManager {
         }
         Ok(flags)
     }
+
+    /// Update bootloader with special flags
+    pub(crate) fn update_bootloader(&mut self) -> Result<(), AconfigdError> {
+        if !aconfig_new_storage_flags::enable_bootloader_sync() {
+            return Ok(());
+        }
+
+        match rustutils::android::system_properties::read("kcmdline.loaded") {
+            Ok(Some(val)) if val == "1" => {
+                debug!("kcmdline is loaded, proceed to update bootloader");
+            }
+            _ => {
+                debug!("kcmdline is not loaded, skip update bootloader");
+                return Ok(());
+            }
+        }
+
+        debug!("updating bootloader with special flags");
+        let kcmdline_flags =
+            [("com.android.kcmdline", "rust_binder", "kcmdline.binder", "rust", "unset")];
+
+        for (package, name, property, on_value, off_value) in kcmdline_flags {
+            if let Some(snapshot) = self.get_flag_snapshot(package, name)? {
+                let next_boot_value = if snapshot.has_local_override {
+                    snapshot.local_value
+                } else if snapshot.has_server_override {
+                    snapshot.server_value
+                } else {
+                    snapshot.default_value
+                };
+
+                let property_value = if next_boot_value == "true" { on_value } else { off_value };
+
+                let current_value = rustutils::android::system_properties::read(property);
+                let is_different = match current_value {
+                    Ok(val) => val != Some(property_value.to_string()),
+                    Err(errmsg) => {
+                        warn!("failed to read system property {}: {:?}", property, errmsg);
+                        true
+                    }
+                };
+
+                if is_different {
+                    debug!(
+                        "flag {}.{} next boot value is {}, writing {} to {}",
+                        package, name, next_boot_value, property_value, property
+                    );
+
+                    rustutils::android::system_properties::write(property, property_value)
+                        .map_err(|errmsg| AconfigdError::FailToWriteSystemProperty {
+                            name: property.to_string(),
+                            errmsg,
+                        })?;
+                } else {
+                    debug!(
+                        "flag {}.{} next boot value is {}, property {} already has value {}",
+                        package, name, next_boot_value, property, property_value
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::storage_files::StorageRecord;
-    use crate::test_utils::{has_same_content, ContainerMock, StorageRootDirMock};
+    use crate::test_utils::{ContainerMock, StorageRootDirMock, has_same_content};
     use crate::utils::{copy_file, get_files_digest, read_pb_from_file};
     use aconfig_storage_file::{FlagValueSummary, StoredFlagType};
     use aconfigd_protos::ProtoFlagOverride;
@@ -485,10 +580,10 @@ mod tests {
         let persist_flag_map = root_dir.maps_dir.join("mockup.flag.map");
         let persist_flag_val = root_dir.flags_dir.join("mockup.val");
         let persist_flag_info = root_dir.flags_dir.join("mockup.info");
-        copy_file(&container.package_map, &persist_package_map, 0o444).unwrap();
-        copy_file(&container.flag_map, &persist_flag_map, 0o444).unwrap();
-        copy_file(&container.flag_val, &persist_flag_val, 0o644).unwrap();
-        copy_file(&container.flag_info, &persist_flag_info, 0o644).unwrap();
+        copy_file(&container.package_map, &persist_package_map, 0o444, false).unwrap();
+        copy_file(&container.flag_map, &persist_flag_map, 0o444, false).unwrap();
+        copy_file(&container.flag_val, &persist_flag_val, 0o644, false).unwrap();
+        copy_file(&container.flag_info, &persist_flag_info, 0o644, false).unwrap();
 
         let mut pb = ProtoPersistStorageRecord::new();
         pb.set_version(123);
@@ -746,13 +841,57 @@ mod tests {
     }
 
     #[test]
+    fn test_overrides_after_update_container_with_some_flag_become_RO() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
+        init_storage(&container, &mut manager);
+        add_example_overrides(&mut manager);
+
+        // copy files over to mimic a container update
+        std::fs::copy("./tests/data/package.map", &container.package_map).unwrap();
+        std::fs::copy("./tests/data/flag.map", &container.flag_map).unwrap();
+        std::fs::copy("./tests/data/flag.val", &container.flag_val).unwrap();
+        std::fs::copy("./tests/data/less_rw_flags.flag.info", &container.flag_info).unwrap();
+
+        // update container
+        manager
+            .add_or_update_container_storage_files(
+                &container.name,
+                &container.package_map,
+                &container.flag_map,
+                &container.flag_val,
+                &container.flag_info,
+            )
+            .unwrap();
+
+        // verify that server override is persisted only for the RW flag
+        let storage_files = manager.get_storage_files(&container.name).unwrap();
+        let server_overrides = storage_files.get_all_server_overrides().unwrap();
+        assert_eq!(server_overrides.len(), 1);
+        assert_eq!(
+            server_overrides[0],
+            FlagValueSummary {
+                package_name: "com.android.aconfig.storage.test_1".to_string(),
+                flag_name: "enabled_rw".to_string(),
+                flag_value: "false".to_string(),
+                value_type: StoredFlagType::ReadWriteBoolean,
+            }
+        );
+
+        // verify the local override to now an RO flag is dropped
+        let local_overrides = storage_files.get_all_local_overrides().unwrap();
+        assert_eq!(local_overrides.len(), 0);
+    }
+
+    #[test]
     fn test_apply_all_staged_overrides() {
         let container = ContainerMock::new();
         let root_dir = StorageRootDirMock::new();
         let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
         init_storage(&container, &mut manager);
         add_example_overrides(&mut manager);
-        manager.apply_all_staged_overrides("mockup").unwrap();
+        manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut flag =
             manager.get_flag_snapshot("com.android.aconfig.storage.test_1", "enabled_rw").unwrap();
@@ -800,7 +939,7 @@ mod tests {
         let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
         init_storage(&container, &mut manager);
         add_example_overrides(&mut manager);
-        manager.apply_all_staged_overrides("mockup").unwrap();
+        manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         manager.reset_all_storage().unwrap();
         let storage_files = manager.get_storage_files(&container.name).unwrap();
@@ -824,7 +963,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
         init_storage(&container, &mut manager);
-        manager.apply_all_staged_overrides("mockup").unwrap();
+        manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         manager
             .override_flag_value(
@@ -861,7 +1000,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
         init_storage(&container, &mut manager);
-        manager.apply_all_staged_overrides("mockup").unwrap();
+        manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         manager
             .override_flag_value(
@@ -898,7 +1037,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
         init_storage(&container, &mut manager);
-        manager.apply_all_staged_overrides("mockup").unwrap();
+        manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         manager
             .override_flag_value(
@@ -946,7 +1085,7 @@ mod tests {
         assert!(root_dir.flags_dir.join("ota.pb").exists());
 
         let device_build_id =
-            rustutils::system_properties::read("ro.build.fingerprint").unwrap().unwrap();
+            rustutils::android::system_properties::read("ro.build.fingerprint").unwrap().unwrap();
         ota_flags.set_build_id(device_build_id);
         let mut flag1 = ProtoFlagOverride::new();
         flag1.set_package_name("com.android.aconfig.storage.test_1".to_string());
@@ -964,14 +1103,15 @@ mod tests {
         )
         .unwrap();
         let staged_ota_flags = manager.get_ota_flags().unwrap().unwrap();
-        assert_eq!(staged_ota_flags.len(), 2);
-        assert_eq!(staged_ota_flags[0], flag1);
-        assert_eq!(staged_ota_flags[1], flag2);
+        assert_eq!(staged_ota_flags.overrides.len(), 2);
+        assert_eq!(staged_ota_flags.overrides[0], flag1);
+        assert_eq!(staged_ota_flags.overrides[1], flag2);
         assert!(!root_dir.flags_dir.join("ota.pb").exists());
     }
 
     #[test]
     fn test_apply_staged_ota_flags() {
+        aconfig_new_storage_flags::set_writeback_unstaged_ota_flags(true);
         let container = ContainerMock::new();
         let root_dir = StorageRootDirMock::new();
         let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
@@ -979,7 +1119,7 @@ mod tests {
 
         let mut ota_flags = ProtoOTAFlagStagingMessage::new();
         let device_build_id =
-            rustutils::system_properties::read("ro.build.fingerprint").unwrap().unwrap();
+            rustutils::android::system_properties::read("ro.build.fingerprint").unwrap().unwrap();
         ota_flags.set_build_id(device_build_id);
         let mut flag1 = ProtoFlagOverride::new();
         flag1.set_package_name("com.android.aconfig.storage.test_1".to_string());
@@ -1018,6 +1158,17 @@ mod tests {
         );
         assert_eq!(server_overrides[1].flag_name, "disabled_rw".to_string());
         assert_eq!(server_overrides[1].flag_value, "true".to_string());
+
+        // Verify that ota.pb still exists and contains the unstaged flag (flag3)
+        let ota_pb_file = root_dir.flags_dir.join("ota.pb");
+        assert!(ota_pb_file.exists());
+        let remaining_ota_flags =
+            read_pb_from_file::<ProtoOTAFlagStagingMessage>(&ota_pb_file).unwrap();
+        assert_eq!(remaining_ota_flags.overrides.len(), 1);
+        assert_eq!(remaining_ota_flags.overrides[0], flag3);
+
+        // Reset the flag
+        aconfig_new_storage_flags::set_writeback_unstaged_ota_flags(false);
     }
 
     #[test]
@@ -1028,7 +1179,9 @@ mod tests {
         init_storage(&container, &mut manager);
 
         let pb_file = root_dir.tmp_dir.path().join("records.pb");
-        manager.write_persist_storage_records_to_file(&pb_file).unwrap();
+        manager
+            .write_persist_storage_records_to_file("some.build.fingerprint", "2025-01-01", &pb_file)
+            .unwrap();
 
         let pb = read_pb_from_file::<ProtoPersistStorageRecords>(&pb_file).unwrap();
         assert_eq!(pb.records.len(), 1);
@@ -1051,6 +1204,8 @@ mod tests {
         .unwrap();
         entry.set_digest(digest);
         assert_eq!(pb.records[0], entry);
+        assert_eq!(pb.build_fingerprint(), String::from("some.build.fingerprint"));
+        assert_eq!(pb.security_patch(), String::from("2025-01-01"));
     }
 
     #[test]
@@ -1060,7 +1215,7 @@ mod tests {
         let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
         init_storage(&container, &mut manager);
         add_example_overrides(&mut manager);
-        manager.apply_all_staged_overrides("mockup").unwrap();
+        manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         manager
             .remove_local_override(
@@ -1114,7 +1269,7 @@ mod tests {
                 ProtoFlagOverrideType::LOCAL_ON_REBOOT,
             )
             .unwrap();
-        manager.apply_all_staged_overrides("mockup").unwrap();
+        manager.apply_all_staged_overrides("mockup", false).unwrap();
         manager.remove_all_local_overrides().unwrap();
 
         let mut flag =
@@ -1163,7 +1318,7 @@ mod tests {
         let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
         init_storage(&container, &mut manager);
         add_example_overrides(&mut manager);
-        manager.apply_all_staged_overrides("mockup").unwrap();
+        manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let flags = manager.list_flags_in_package("com.android.aconfig.storage.test_1").unwrap();
 
@@ -1220,7 +1375,7 @@ mod tests {
         let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
         init_storage(&container, &mut manager);
         add_example_overrides(&mut manager);
-        manager.apply_all_staged_overrides("mockup").unwrap();
+        manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let flags = manager.list_flags_in_container("mockup").unwrap();
         assert_eq!(flags.len(), 8);

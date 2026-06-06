@@ -19,6 +19,7 @@ package android.os.flagging;
 import static android.provider.flags.Flags.FLAG_NEW_STORAGE_PUBLIC_API;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.compat.annotation.UnsupportedAppUsage;
@@ -71,13 +72,12 @@ public class AconfigStorageReadException extends RuntimeException {
      * <p><b>This constant is not part of the public API and should be used by Acnofig Flag
      * internally </b> It is intended for internal use only and may be changed or removed without
      * notice.
-     *
-     * @hide
      */
+    @Hide
     @UnsupportedAppUsage
     public static final int ERROR_FILE_FINGERPRINT_MISMATCH = 5;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(
             prefix = {"ERROR_"},

@@ -17,24 +17,29 @@
 package android.os.flagging;
 
 import static android.aconfig.storage.TableUtils.StorageFilesBundle;
+import static android.os.flagging.statslog.AconfigStatsLog.ACONFIG_ERROR_OCCURRED;
+import static android.os.flagging.statslog.AconfigStatsLog.ACONFIG_ERROR_OCCURRED__ERROR__ACONFIG_ERROR_UNSPECIFIED;
+import static android.os.flagging.statslog.AconfigStatsLog.ACONFIG_ERROR_OCCURRED__OPERATION__ACONFIG_OPERATION_LOAD_MAINLINE_PACKAGE_MAP;
 import static android.provider.flags.Flags.FLAG_NEW_STORAGE_PUBLIC_API;
 import static android.provider.flags.Flags.FLAG_PUBLIC_INTERNAL_READ_API;
-import static android.provider.flags.Flags.readPlatformFromPlatformApi;
 
 import android.aconfig.storage.AconfigStorageException;
 import android.aconfig.storage.FlagTable;
 import android.aconfig.storage.FlagValueList;
 import android.aconfig.storage.PackageTable;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
 import android.os.Build;
+import android.os.flagging.statslog.AconfigStatsLog;
 import android.util.Log;
 
 import com.android.modules.utils.ravenwood.RavenwoodHelper;
 
 import java.io.Closeable;
 import java.io.File;
+import java.nio.ByteOrder;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Paths;
@@ -61,6 +66,9 @@ public class AconfigPackage {
 
     private static final String PMAP_FILE_EXT = ".package.map";
 
+    /* Aconfig files default to Little Endian */
+    private static final ByteOrder BYTE_ORDER = ByteOrder.LITTLE_ENDIAN;
+
     /** Returns "" on the device side, but on Ravenwood, we use a storage root path. */
     @android.ravenwood.annotation.RavenwoodReplace
     private static String getStorageRootPath() {
@@ -79,7 +87,7 @@ public class AconfigPackage {
      */
     @android.ravenwood.annotation.RavenwoodReplace
     private static boolean getReadPlatformFromPlatformApi() {
-        return readPlatformFromPlatformApi() && Build.VERSION.SDK_INT > 35;
+        return Build.VERSION.SDK_INT > 35;
     }
 
     private static boolean getReadPlatformFromPlatformApi$ravenwood() {
@@ -94,10 +102,11 @@ public class AconfigPackage {
 
     private PlatformAconfigPackage mPlatformAconfigPackage = null;
 
-    /** @hide */
+    @Hide
     static final Map<String, StorageFilesBundle> sStorageFilesCache = new HashMap<>();
 
-    private AconfigPackage() {}
+    private AconfigPackage() {
+    }
 
     static {
         File mapDir = new File(MAP_PATH);
@@ -106,8 +115,8 @@ public class AconfigPackage {
             for (String file : mapFiles) {
                 if (!file.endsWith(PMAP_FILE_EXT)
                         || (READ_PLATFORM_FROM_PLATFORM_API
-                                && PlatformAconfigPackage.PLATFORM_PACKAGE_MAP_FILES.contains(
-                                        file))) {
+                        && PlatformAconfigPackage.PLATFORM_PACKAGE_MAP_FILES.contains(
+                        file))) {
                     continue;
                 }
                 try {
@@ -123,6 +132,9 @@ public class AconfigPackage {
                         sStorageFilesCache.put(packageName, files);
                     }
                 } catch (Exception e) {
+                    AconfigStatsLog.write(ACONFIG_ERROR_OCCURRED,
+                            ACONFIG_ERROR_OCCURRED__OPERATION__ACONFIG_OPERATION_LOAD_MAINLINE_PACKAGE_MAP,
+                            ACONFIG_ERROR_OCCURRED__ERROR__ACONFIG_ERROR_UNSPECIFIED);
                     // pass
                     Log.w(TAG, "failed to map some package from " + file + ": " + e.toString());
                 }
@@ -137,11 +149,13 @@ public class AconfigPackage {
      *
      * @param packageName The name of the Aconfig package to load.
      * @return An instance of {@link AconfigPackage}, which may be empty if the package is not found
-     *     in the container.
+     * in the container.
      * @throws AconfigStorageReadException if there is an error reading from Aconfig Storage, such
-     *     as if the storage system is not found, the package is not found, or there is an error
-     *     reading the storage file. The specific error code can be obtained using {@link
-     *     AconfigStorageReadException#getErrorCode()}.
+     *                                     as if the storage system is not found, the package is not
+     *                                     found, or there is an error
+     *                                     reading the storage file. The specific error code can be
+     *                                     obtained using {@link
+     *                                     AconfigStorageReadException#getErrorCode()}.
      */
     @FlaggedApi(FLAG_NEW_STORAGE_PUBLIC_API)
     public static @NonNull AconfigPackage load(@NonNull String packageName) {
@@ -186,7 +200,7 @@ public class AconfigPackage {
      * loaded Aconfig Package, its value is returned. Otherwise, the provided `defaultValue` is
      * returned.
      *
-     * @param flagName The name of the flag (excluding any package name prefix).
+     * @param flagName     The name of the flag (excluding any package name prefix).
      * @param defaultValue The value to return if the flag is not found.
      * @return The boolean value of the flag, or `defaultValue` if the flag is not found.
      */
@@ -213,10 +227,9 @@ public class AconfigPackage {
      * the value of a flag declared in another container), use #getBooleanFlagValue, which has
      * safety checks for cross-container access.
      *
-     * @param flagName The name of the flag (excluding any package name prefix).
+     * @param flagName     The name of the flag (excluding any package name prefix).
      * @param defaultValue The value to return if the flag is not found.
      * @return The boolean value of the flag, or `defaultValue` if the flag is not found.
-     * @hide
      */
     @FlaggedApi(FLAG_PUBLIC_INTERNAL_READ_API)
     @SystemApi
@@ -235,9 +248,11 @@ public class AconfigPackage {
     // Map a storage file given file path
     private static MappedByteBuffer mapStorageFile(String file) {
         FileChannel channel = null;
+        MappedByteBuffer buffer;
         try {
             channel = FileChannel.open(Paths.get(file), StandardOpenOption.READ);
-            return channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size());
+            buffer = channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size());
+            buffer.order(BYTE_ORDER);
         } catch (Exception e) {
             throw new AconfigStorageReadException(
                     AconfigStorageReadException.ERROR_CANNOT_READ_STORAGE_FILE,
@@ -246,6 +261,7 @@ public class AconfigPackage {
         } finally {
             quietlyDispose(channel);
         }
+        return buffer;
     }
 
     private static void quietlyDispose(Closeable closable) {

@@ -16,6 +16,7 @@
 
 package android.util.configinfrastructure;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 
 /**
@@ -24,9 +25,8 @@ import android.annotation.NonNull;
  * This is copied from frameworks/base/core/java/android/util/EmptyArray.java
  * so ConfigInfra can use ProtoInputStream. Any major bugfixes in the original
  * EmptyArray should be copied here.
- *
- * @hide
  */
+@Hide
 @android.ravenwood.annotation.RavenwoodKeepWholeClass
 public final class EmptyArray {
     private EmptyArray() {}

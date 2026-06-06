@@ -17,6 +17,7 @@
 package android.os.flagging;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
@@ -30,18 +31,16 @@ import java.util.Set;
 
 /**
  * Provides write access to aconfigd-backed flag storage.
- *
- * @hide
  */
 @SystemApi
 @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)
 @SystemService(FlagManager.FLAG_SERVICE_NAME)
 public final class FlagManager {
+
     /**
      * Create a new FlagManager.
-     *
-     * @hide
      */
+    @Hide
     @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)
     public FlagManager(@NonNull Context unusedContext) {}
 
@@ -50,8 +49,8 @@ public final class FlagManager {
      * android.os.flagging.FlagManager} for pushing flag values to aconfig.
      *
      * @see Context#getSystemService(String)
-     * @hide
      */
+    @Hide
     @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)
     public static final String FLAG_SERVICE_NAME = "flag";
 
@@ -73,7 +72,7 @@ public final class FlagManager {
      * @param buildFingerprint a system build fingerprint identifier.
      * @param flags map from flag qualified name to new value.
      * @throws AconfigStorageWriteException if the write fails.
-     * @see android.os.Build.FINGERPRINT
+     * @see android.os.Build#FINGERPRINT
      */
     @FlaggedApi(Flags.FLAG_NEW_STORAGE_PUBLIC_API)
     public void setBooleanOverridesOnSystemBuildFingerprint(

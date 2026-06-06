@@ -16,6 +16,7 @@
 
 package com.android.server.deviceconfig.db;
 
+import android.annotation.Hide;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -26,9 +27,7 @@ import com.android.server.deviceconfig.db.DeviceConfigDbHelper.Contract.DeviceCo
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * @hide
- */
+@Hide
 public class DeviceConfigDbAdapter {
 
     private final SQLiteDatabase mDb;

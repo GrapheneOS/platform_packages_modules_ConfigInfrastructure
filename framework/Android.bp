@@ -60,6 +60,7 @@ java_sdk_library {
         "modules-utils-proto",
         "modules-utils-ravenwood",
         "aconfig_storage_file_java",
+        "libstatslog_aconfig_java_mainline",
     ],
     aconfig_declarations: [
         "configinfra_framework_flags",
@@ -126,6 +127,7 @@ java_aconfig_library {
         "//visibility:public",
     ],
     aconfig_declarations: "configinfra_framework_flags",
+    host_supported: true,
     sdk_version: "core_platform",
     libs: [
         "fake_device_config",

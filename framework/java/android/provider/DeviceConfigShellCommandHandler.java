@@ -30,8 +30,6 @@ import java.io.PrintWriter;
 /**
  * Class that allows to pass shell commands sent to device_config service
  * (provided in the platform) to the service provided by this mainline module.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class DeviceConfigShellCommandHandler {

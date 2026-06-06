@@ -16,6 +16,7 @@
 
 package android.provider;
 
+import android.annotation.Hide;
 import android.ravenwood.annotation.RavenwoodKeepWholeClass;
 import android.util.ArraySet;
 
@@ -30,8 +31,8 @@ import java.util.Set;
  * the list, create a change and tag the OWNER. In the commit message, include a
  * description of the flag's functionality, and a justification for why it needs to be
  * allowlisted.
- * @hide
  */
+@Hide
 @RavenwoodKeepWholeClass
 final class WritableNamespaces {
     public static final Set<String> ALLOWLIST =
@@ -40,6 +41,9 @@ final class WritableNamespaces {
                     "autofill",
                     "app_compat_overrides",
                     "captive_portal_login",
+                    "com_android_captiveportallogin",
+                    "com_android_networkstack",
+                    "com_android_tethering",
                     "connectivity",
                     "exo",
                     "location",
@@ -47,6 +51,7 @@ final class WritableNamespaces {
                     "netd_native",
                     "network_security",
                     "on_device_personalization",
+                    "profiling_testing",
                     "testing",
                     "tethering",
                     "tethering_u_or_later_native",

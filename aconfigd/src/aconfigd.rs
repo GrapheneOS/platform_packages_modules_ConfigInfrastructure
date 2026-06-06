@@ -14,9 +14,12 @@
  * limitations under the License.
  */
 
-use crate::storage_files_manager::StorageFilesManager;
-use crate::utils::{read_pb_from_file, remove_file, write_pb_to_file};
 use crate::AconfigdError;
+use crate::storage_files_manager::StorageFilesManager;
+use crate::utils::{
+    get_build_fingerprint, get_security_patch, has_build_changed_or_regressed, read_pb_from_file,
+    remove_file, write_pb_to_file,
+};
 use aconfigd_protos::{
     ProtoFlagOverrideMessage, ProtoFlagQueryMessage, ProtoFlagQueryReturnMessage,
     ProtoListStorageMessage, ProtoListStorageMessageMsg, ProtoNewStorageMessage,
@@ -35,17 +38,83 @@ use std::path::{Path, PathBuf};
 pub struct Aconfigd {
     pub root_dir: PathBuf,
     pub persist_storage_records: PathBuf,
+    pub build_fingerprint: String,
+    pub security_patch: String,
     pub(crate) storage_manager: StorageFilesManager,
 }
 
 impl Aconfigd {
     /// Constructor
     pub fn new(root_dir: &Path, records: &Path) -> Self {
+        let build_fingerprint = if aconfig_new_storage_flags::detect_device_build_switch() {
+            match get_build_fingerprint() {
+                Ok(fingerprint) => {
+                    debug!("device build fingerprint {}", fingerprint);
+                    fingerprint
+                }
+                Err(errmsg) => {
+                    debug!("failed to get device build fingerprint {}", errmsg);
+                    String::from("Error")
+                }
+            }
+        } else {
+            String::new()
+        };
+
+        let security_patch = if aconfig_new_storage_flags::detect_device_build_switch() {
+            match get_security_patch() {
+                Ok(date) => {
+                    debug!("device security patch {}", date);
+                    date
+                }
+                Err(errmsg) => {
+                    debug!("failed to get device security patch {}", errmsg);
+                    String::from("Error")
+                }
+            }
+        } else {
+            String::new()
+        };
+
         Self {
             root_dir: root_dir.to_path_buf(),
             persist_storage_records: records.to_path_buf(),
+            build_fingerprint,
+            security_patch,
             storage_manager: StorageFilesManager::new(root_dir),
         }
+    }
+
+    /// Check for flag wipe
+    pub fn check_for_flag_wipe(&self) -> Result<(), AconfigdError> {
+        let pb = read_pb_from_file::<ProtoPersistStorageRecords>(&self.persist_storage_records)?;
+
+        let fingerprint_change = pb.has_build_fingerprint()
+            && has_build_changed_or_regressed(pb.build_fingerprint(), &self.build_fingerprint);
+        if fingerprint_change {
+            debug!(
+                "detecting build fingerprint changes from {} to {}",
+                pb.build_fingerprint(),
+                &self.build_fingerprint
+            );
+        }
+
+        let security_level_downgrade =
+            pb.has_security_patch() && *pb.security_patch() > *self.security_patch;
+        if security_level_downgrade {
+            debug!(
+                "detecting security level downgrade from {} to {}",
+                pb.security_patch(),
+                &self.security_patch
+            );
+        }
+
+        if fingerprint_change || security_level_downgrade {
+            debug!("removing persist storage records");
+            remove_file(&self.persist_storage_records)?
+        }
+
+        Ok(())
     }
 
     /// Remove old boot storage record
@@ -136,13 +205,24 @@ impl Aconfigd {
             )?;
         }
 
-        self.storage_manager
-            .write_persist_storage_records_to_file(&self.persist_storage_records)?;
+        self.storage_manager.write_persist_storage_records_to_file(
+            &self.build_fingerprint,
+            &self.security_patch,
+            &self.persist_storage_records,
+        )?;
 
         self.storage_manager.apply_staged_ota_flags()?;
 
+        let fsync_setting_prop =
+            rustutils::android::system_properties::read("ro.aconfigd.boot_file_copy_fsync_enabled")
+                .map_err(|errmsg| AconfigdError::FailToReadSystemProperty {
+                    name: String::from("ro.aconfigd.boot_file_copy_fsync_enabled"),
+                    errmsg,
+                })?;
+        let fsync_required = (fsync_setting_prop == Some(String::from("on")));
+
         for container in ["system", "system_ext", "product", "vendor"] {
-            self.storage_manager.apply_all_staged_overrides(container)?;
+            self.storage_manager.apply_all_staged_overrides(container, fsync_required)?;
         }
 
         Ok(())
@@ -196,7 +276,7 @@ impl Aconfigd {
 
             if !default_package_map.exists()
                 || !default_flag_val.exists()
-                || !default_flag_val.exists()
+                || !default_flag_info.exists()
                 || !default_flag_map.exists()
             {
                 continue;
@@ -220,12 +300,19 @@ impl Aconfigd {
                 &default_flag_val,
                 &default_flag_info,
             )?;
-
-            self.storage_manager.apply_all_staged_overrides(container)?;
         }
 
-        self.storage_manager
-            .write_persist_storage_records_to_file(&self.persist_storage_records)?;
+        self.storage_manager.write_persist_storage_records_to_file(
+            &self.build_fingerprint,
+            &self.security_patch,
+            &self.persist_storage_records,
+        )?;
+
+        self.storage_manager.apply_staged_ota_flags()?;
+
+        for container in dirs_to_visit.iter() {
+            self.storage_manager.apply_all_staged_overrides(container, false)?;
+        }
 
         Ok(())
     }
@@ -305,9 +392,12 @@ impl Aconfigd {
             Path::new(request_pb.flag_info()),
         )?;
 
-        self.storage_manager
-            .write_persist_storage_records_to_file(&self.persist_storage_records)?;
-        self.storage_manager.apply_all_staged_overrides(request_pb.container())?;
+        self.storage_manager.write_persist_storage_records_to_file(
+            &self.build_fingerprint,
+            &self.security_patch,
+            &self.persist_storage_records,
+        )?;
+        self.storage_manager.apply_all_staged_overrides(request_pb.container(), false)?;
 
         let mut return_pb = ProtoStorageReturnMessage::new();
         return_pb.mut_new_storage_message();
@@ -493,13 +583,18 @@ impl Aconfigd {
 
         Ok(())
     }
+
+    /// Update bootloader with special flags
+    pub fn update_bootloader(&mut self) -> Result<(), AconfigdError> {
+        self.storage_manager.update_bootloader()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{has_same_content, ContainerMock, StorageRootDirMock};
-    use crate::utils::{get_files_digest, read_pb_from_file};
+    use crate::test_utils::{ContainerMock, StorageRootDirMock, has_same_content};
+    use crate::utils::{get_files_digest, read_pb_from_file, write_pb_to_file};
     use aconfigd_protos::{
         ProtoFlagOverride, ProtoFlagOverrideType, ProtoLocalFlagOverrides,
         ProtoPersistStorageRecord,
@@ -593,7 +688,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_override_message();
@@ -619,7 +714,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_override_message();
@@ -645,7 +740,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_override_message();
@@ -671,7 +766,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_override_message();
@@ -721,7 +816,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut flag =
             get_flag_snapshot(&mut aconfigd, "com.android.aconfig.storage.test_1", "enabled_rw");
@@ -785,7 +880,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_query_message();
@@ -804,7 +899,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_override_message();
@@ -849,7 +944,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_override_message();
@@ -898,7 +993,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_override_message();
@@ -927,7 +1022,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_override_message();
@@ -973,7 +1068,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_list_storage_message();
@@ -1015,7 +1110,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_list_storage_message();
@@ -1033,7 +1128,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_list_storage_message();
@@ -1051,7 +1146,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_list_storage_message();
@@ -1069,7 +1164,7 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
         add_mockup_container_storage(&container, &mut aconfigd);
-        aconfigd.storage_manager.apply_all_staged_overrides("mockup").unwrap();
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
 
         let mut request = ProtoStorageRequestMessage::new();
         let actual_request = request.mut_flag_query_message();
@@ -1099,7 +1194,10 @@ mod tests {
         let result = aconfigd.handle_socket_request_from_stream(&mut stream2);
         assert!(result.is_err());
         if let Err(errmsg) = result {
-            assert_eq!("fail to parse to protobuf from bytes for socket request: Error(WireError(UnexpectedWireType(EndGroup)))", format!("{}", errmsg));
+            assert_eq!(
+                "fail to parse to protobuf from bytes for socket request: Error(WireError(UnexpectedWireType(EndGroup)))",
+                format!("{}", errmsg)
+            );
         }
     }
 
@@ -1166,5 +1264,167 @@ mod tests {
         aconfigd.initialize_mainline_storage().unwrap();
         let entries: Vec<_> = std::fs::read_dir(&root_dir.flags_dir).into_iter().collect();
         assert!(entries.len() > 0);
+    }
+
+    #[test]
+    fn test_check_for_flag_wipe_on_build_code_change() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        aconfigd.build_fingerprint =
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string();
+        aconfigd.security_patch = "2025-01-05".to_string();
+
+        let mut pb = ProtoPersistStorageRecords::new();
+        pb.set_build_fingerprint(
+            "google/raven/raven:Baklava/CP1A.251212.002/14579831:userdebug/dev-keys".to_string(),
+        );
+        pb.set_security_patch("2025-01-05".to_string());
+        write_pb_to_file(&pb, &aconfigd.persist_storage_records).unwrap();
+
+        assert!(aconfigd.persist_storage_records.exists());
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(!aconfigd.persist_storage_records.exists());
+    }
+
+    #[test]
+    fn test_check_for_flag_wipe_on_build_type_change() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        aconfigd.build_fingerprint =
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string();
+        aconfigd.security_patch = "2025-01-05".to_string();
+
+        let mut pb = ProtoPersistStorageRecords::new();
+        pb.set_build_fingerprint(
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:eng/dev-keys".to_string(),
+        );
+        pb.set_security_patch("2025-01-05".to_string());
+        write_pb_to_file(&pb, &aconfigd.persist_storage_records).unwrap();
+
+        assert!(aconfigd.persist_storage_records.exists());
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(!aconfigd.persist_storage_records.exists());
+    }
+
+    #[test]
+    fn test_check_for_flag_wipe_on_build_version_regression() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        aconfigd.build_fingerprint =
+            "google/raven/raven:Baklava/ZP1A.251212.001/14579831:userdebug/dev-keys".to_string();
+        aconfigd.security_patch = "2025-01-05".to_string();
+
+        let mut pb = ProtoPersistStorageRecords::new();
+        pb.set_build_fingerprint(
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string(),
+        );
+        pb.set_security_patch("2025-01-05".to_string());
+        write_pb_to_file(&pb, &aconfigd.persist_storage_records).unwrap();
+
+        assert!(aconfigd.persist_storage_records.exists());
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(!aconfigd.persist_storage_records.exists());
+    }
+
+    #[test]
+    fn test_check_for_flag_wipe_on_security_patch_downgrade() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        aconfigd.build_fingerprint =
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string();
+        aconfigd.security_patch = "2024-12-05".to_string();
+
+        let mut pb = ProtoPersistStorageRecords::new();
+        pb.set_build_fingerprint(
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string(),
+        );
+        pb.set_security_patch("2025-01-05".to_string());
+        write_pb_to_file(&pb, &aconfigd.persist_storage_records).unwrap();
+
+        assert!(aconfigd.persist_storage_records.exists());
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(!aconfigd.persist_storage_records.exists());
+    }
+
+    #[test]
+    fn test_check_for_flag_wipe_no_wipe() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        aconfigd.build_fingerprint =
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string();
+        aconfigd.security_patch = "2025-01-05".to_string();
+
+        let mut pb = ProtoPersistStorageRecords::new();
+        pb.set_build_fingerprint(
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string(),
+        );
+        pb.set_security_patch("2025-01-05".to_string());
+        write_pb_to_file(&pb, &aconfigd.persist_storage_records).unwrap();
+
+        assert!(aconfigd.persist_storage_records.exists());
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(aconfigd.persist_storage_records.exists());
+
+        // security patch is newer, should not wipe
+        aconfigd.security_patch = "2025-02-05".to_string();
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(aconfigd.persist_storage_records.exists());
+    }
+
+    #[test]
+    fn test_check_for_flag_wipe_no_wipe_on_partial_info() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        aconfigd.build_fingerprint =
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string();
+        aconfigd.security_patch = "2025-01-05".to_string();
+
+        // No fingerprint
+        let mut pb = ProtoPersistStorageRecords::new();
+        pb.set_security_patch("2025-01-05".to_string());
+        write_pb_to_file(&pb, &aconfigd.persist_storage_records).unwrap();
+
+        assert!(aconfigd.persist_storage_records.exists());
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(aconfigd.persist_storage_records.exists());
+
+        // No security patch
+        let mut pb = ProtoPersistStorageRecords::new();
+        pb.set_build_fingerprint(
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string(),
+        );
+        write_pb_to_file(&pb, &aconfigd.persist_storage_records).unwrap();
+
+        assert!(aconfigd.persist_storage_records.exists());
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(aconfigd.persist_storage_records.exists());
+
+        // Neither
+        let pb = ProtoPersistStorageRecords::new();
+        write_pb_to_file(&pb, &aconfigd.persist_storage_records).unwrap();
+
+        assert!(aconfigd.persist_storage_records.exists());
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(aconfigd.persist_storage_records.exists());
+    }
+
+    #[test]
+    fn test_check_for_flag_wipe_no_wipe_on_build_version_increase() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        aconfigd.build_fingerprint =
+            "google/raven/raven:Baklava/ZP1A.251212.002/14579831:userdebug/dev-keys".to_string();
+        aconfigd.security_patch = "2025-01-05".to_string();
+
+        let mut pb = ProtoPersistStorageRecords::new();
+        pb.set_build_fingerprint(
+            "google/raven/raven:Baklava/ZP1A.251212.001/14579831:userdebug/dev-keys".to_string(),
+        );
+        pb.set_security_patch("2025-01-05".to_string());
+        write_pb_to_file(&pb, &aconfigd.persist_storage_records).unwrap();
+
+        assert!(aconfigd.persist_storage_records.exists());
+        aconfigd.check_for_flag_wipe().unwrap();
+        assert!(aconfigd.persist_storage_records.exists());
     }
 }

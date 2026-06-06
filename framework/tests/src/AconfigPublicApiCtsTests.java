@@ -42,6 +42,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -105,8 +106,16 @@ public class AconfigPublicApiCtsTests {
 
     @Test
     @RequiresFlagsEnabled(Flags.FLAG_PUBLIC_INTERNAL_READ_API)
-    public void testAconfigPackageInstanceInternalRead() throws IOException {
-        List<parsed_flag> flags = DeviceProtosTestUtil.loadAndParseFlagProtos();
+    public void testAconfigPackageInstanceInternalRead() {
+        List<parsed_flag> flags;
+        try {
+            flags = DeviceProtosTestUtil.loadAndParseFlagProtos();
+        } catch (Exception e) {
+            // Util automatically loads flags from all partitions, including vendor, which may have
+            // no flags on some images. This is not necessarily a test failure, so skip the test.
+            return;
+        }
+
         Map<String, AconfigPackage> readerMap = new HashMap<>();
         StorageFileProvider fp = StorageFileProvider.getDefaultProvider();
 
@@ -117,6 +126,13 @@ public class AconfigPublicApiCtsTests {
             String container = flag.container;
             String packageName = flag.package_;
             String flagName = flag.name;
+
+            // Skip vendor if there are no flag storage files in vendor on this image. A GSI image
+            // may be flashed against a vendor image that doesn't have storage files. GSI images
+            // do not have vendor partitions.
+            if (container.equals("vendor") && !new File("/vendor/etc/aconfig/package.map").exists()) {
+                continue;
+            }
 
             PackageTable pTable = fp.getPackageTable(container);
             PackageTable.Node pNode = pTable.get(packageName);

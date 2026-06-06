@@ -12,18 +12,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+package {
+    default_team: "trendy_team_android_core_experiments",
+}
+
 rust_defaults {
     name: "aconfigd_rust.defaults",
     edition: "2021",
     lints: "none",
     rustlibs: [
-        "libaconfig_new_storage_flags_rust",
         "libaconfig_storage_file",
         "libaconfig_storage_read_api",
         "libaconfig_storage_write_api",
         "libaconfigd_protos_rust",
         "libanyhow",
         "libclap",
+        "libcommand_fds",
         "libconfiginfra_framework_flags_rust",
         "libmemmap2",
         "libopenssl",
@@ -44,6 +48,9 @@ rust_library {
     crate_name: "aconfigd_rust",
     defaults: ["aconfigd_rust.defaults"],
     srcs: ["src/lib.rs"],
+    rustlibs: [
+        "libaconfig_new_storage_flags_rust",
+    ],
 }
 
 rust_binary {
@@ -65,7 +72,6 @@ rust_binary {
 
 rust_test {
     name: "libaconfigd_rust.test",
-    team: "trendy_team_android_core_experiments",
     test_suites: [
         "general-tests",
         "mts-configinfrastructure",
@@ -73,6 +79,7 @@ rust_test {
     defaults: ["aconfigd_rust.defaults"],
     srcs: ["src/lib.rs"],
     rustlibs: [
+        "libaconfig_new_storage_flags_rust_test",
         "libtempfile",
     ],
     data: [
@@ -80,12 +87,13 @@ rust_test {
         "./tests/data/flag.map",
         "./tests/data/flag.val",
         "./tests/data/flag.info",
+        "./tests/data/less_rw_flags.flag.info",
         "./tests/data/container_with_more_flags.package.map",
         "./tests/data/container_with_more_flags.flag.map",
         "./tests/data/container_with_more_flags.flag.val",
         "./tests/data/container_with_more_flags.flag.info",
     ],
-    require_root: true
+    require_root: true,
 }
 
 rust_aconfig_library {
@@ -97,4 +105,7 @@ rust_aconfig_library {
         "//apex_available:platform",
     ],
     min_sdk_version: "34",
+    host_supported: true,
 }
+
+

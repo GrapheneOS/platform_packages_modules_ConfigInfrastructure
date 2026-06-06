@@ -16,14 +16,13 @@
 
 package com.android.server.deviceconfig.db;
 
+import android.annotation.Hide;
 import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.provider.BaseColumns;
 
-/**
- * @hide
- */
+@Hide
 public class DeviceConfigDbHelper extends SQLiteOpenHelper {
     public static final int DATABASE_VERSION = 1;
     public static final String DATABASE_NAME = "config_infrastructure.db";

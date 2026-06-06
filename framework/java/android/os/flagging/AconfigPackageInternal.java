@@ -21,6 +21,7 @@ import static android.aconfig.storage.TableUtils.StorageFilesBundle;
 import android.aconfig.storage.AconfigStorageException;
 import android.aconfig.storage.FlagValueList;
 import android.aconfig.storage.PackageTable;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.compat.annotation.UnsupportedAppUsage;
 
@@ -36,9 +37,8 @@ import android.compat.annotation.UnsupportedAppUsage;
  * <p>This class is used to read the flag from Aconfig Package.Each instance of this class will
  * cache information related to one package. To read flags from a different package, a new instance
  * of this class should be {@link #load loaded}.
- *
- * @hide
  */
+@Hide
 @android.ravenwood.annotation.RavenwoodKeepWholeClass
 public class AconfigPackageInternal {
 
@@ -60,8 +60,8 @@ public class AconfigPackageInternal {
      * @param packageName The name of the Aconfig package.
      * @param packageFingerprint The expected fingerprint of the package.
      * @return An instance of {@link AconfigPackageInternal} representing the loaded package.
-     * @hide
      */
+    @Hide
     @UnsupportedAppUsage
     public static @NonNull AconfigPackageInternal load(
             @NonNull String packageName, long packageFingerprint) {
@@ -94,8 +94,8 @@ public class AconfigPackageInternal {
      *
      * @param index The index of the flag within the package.
      * @return The boolean value of the flag.
-     * @hide
      */
+    @Hide
     @UnsupportedAppUsage
     public boolean getBooleanFlagValue(int index) {
         return mFlagValueList.getBoolean(index + mPackageBooleanStartOffset);
