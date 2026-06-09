@@ -305,7 +305,6 @@ public final class DeviceConfig {
      * Namespace for all GPU related features.
      */
     @SystemApi
-    @FlaggedApi(Flags.FLAG_ANGLE_DYNAMIC_DENYLIST)
     public static final String NAMESPACE_GPU = "gpu";
 
     /**
