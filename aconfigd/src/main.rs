@@ -64,8 +64,9 @@ fn main() {
     android_logger::init_once(
         android_logger::Config::default()
             .with_tag("aconfigd_mainline")
-            .with_max_level(log::LevelFilter::Trace),
+            .with_max_level(log::LevelFilter::Info),
     );
+    log::set_max_level(log::LevelFilter::Trace);
     info!("starting aconfigd_mainline commands.");
 
     let cli = Cli::parse();
