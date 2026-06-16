@@ -166,6 +166,8 @@ impl Aconfigd {
     /// storage files and create new boot storage files for each platform
     /// partitions
     pub fn initialize_platform_storage(&mut self) -> Result<(), AconfigdError> {
+        let mut initialized_containers = Vec::new();
+
         for container in ["system", "system_ext", "product", "vendor"] {
             debug!("start initialize {} flags", container);
 
@@ -203,6 +205,7 @@ impl Aconfigd {
                 &default_flag_val,
                 &default_flag_info,
             )?;
+            initialized_containers.push(container);
         }
 
         self.storage_manager.write_persist_storage_records_to_file(
@@ -221,7 +224,7 @@ impl Aconfigd {
                 })?;
         let fsync_required = (fsync_setting_prop == Some(String::from("on")));
 
-        for container in ["system", "system_ext", "product", "vendor"] {
+        for container in initialized_containers {
             self.storage_manager.apply_all_staged_overrides(container, fsync_required)?;
         }
 
@@ -232,9 +235,16 @@ impl Aconfigd {
     /// storage files and create new boot storage files for each mainline
     /// container
     pub fn initialize_mainline_storage(&mut self) -> Result<(), AconfigdError> {
+        self.initialize_mainline_storage_internal("/apex")
+    }
+
+    fn initialize_mainline_storage_internal(
+        &mut self,
+        apex_dir_path: &str,
+    ) -> Result<(), AconfigdError> {
         // get all the apex dirs to visit
         let mut dirs_to_visit = Vec::new();
-        let apex_dir = PathBuf::from("/apex");
+        let apex_dir = PathBuf::from(apex_dir_path);
         for entry in std::fs::read_dir(&apex_dir)
             .map_err(|errmsg| AconfigdError::FailToReadApexDir { errmsg })?
         {
@@ -264,6 +274,8 @@ impl Aconfigd {
                 }
             }
         }
+
+        let mut initialized_containers = Vec::new();
 
         // initialize each container
         for container in dirs_to_visit.iter() {
@@ -300,6 +312,7 @@ impl Aconfigd {
                 &default_flag_val,
                 &default_flag_info,
             )?;
+            initialized_containers.push(container.clone());
         }
 
         self.storage_manager.write_persist_storage_records_to_file(
@@ -310,7 +323,7 @@ impl Aconfigd {
 
         self.storage_manager.apply_staged_ota_flags()?;
 
-        for container in dirs_to_visit.iter() {
+        for container in initialized_containers.iter() {
             self.storage_manager.apply_all_staged_overrides(container, false)?;
         }
 
@@ -1426,5 +1439,65 @@ mod tests {
         assert!(aconfigd.persist_storage_records.exists());
         aconfigd.check_for_flag_wipe().unwrap();
         assert!(aconfigd.persist_storage_records.exists());
+    }
+
+    #[test]
+    fn test_initialize_mainline_storage_with_skipped_containers() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+
+        // Create a mock apex directory
+        let mock_apex_dir = root_dir.tmp_dir.path().join("mock_apex");
+        std::fs::create_dir(&mock_apex_dir).unwrap();
+
+        // 1. Valid container: "com.android.valid"
+        let valid_container_dir = mock_apex_dir.join("com.android.valid");
+        std::fs::create_dir(&valid_container_dir).unwrap();
+        let valid_etc_dir = valid_container_dir.join("etc");
+        std::fs::create_dir(&valid_etc_dir).unwrap();
+
+        let container_mock = ContainerMock::new();
+        std::fs::copy(&container_mock.package_map, valid_etc_dir.join("package.map")).unwrap();
+        std::fs::copy(&container_mock.flag_map, valid_etc_dir.join("flag.map")).unwrap();
+        std::fs::copy(&container_mock.flag_val, valid_etc_dir.join("flag.val")).unwrap();
+        std::fs::copy(&container_mock.flag_info, valid_etc_dir.join("flag.info")).unwrap();
+
+        // 2. Skipped container (missing files): "com.android.missing_files"
+        let missing_files_dir = mock_apex_dir.join("com.android.missing_files");
+        std::fs::create_dir(&missing_files_dir).unwrap();
+        let missing_files_etc = missing_files_dir.join("etc");
+        std::fs::create_dir(&missing_files_etc).unwrap();
+        std::fs::write(missing_files_etc.join("package.map"), "dummy").unwrap();
+
+        // 3. Skipped container (zero-sized val): "com.android.zero_val"
+        let zero_val_dir = mock_apex_dir.join("com.android.zero_val");
+        std::fs::create_dir(&zero_val_dir).unwrap();
+        let zero_val_etc = zero_val_dir.join("etc");
+        std::fs::create_dir(&zero_val_etc).unwrap();
+        std::fs::copy(&container_mock.package_map, zero_val_etc.join("package.map")).unwrap();
+        std::fs::copy(&container_mock.flag_map, zero_val_etc.join("flag.map")).unwrap();
+        std::fs::write(zero_val_etc.join("flag.val"), "").unwrap(); // zero-sized
+        std::fs::copy(&container_mock.flag_info, zero_val_etc.join("flag.info")).unwrap();
+
+        // 4. Skipped directory (ignored name): "sharedlibs"
+        let sharedlibs_dir = mock_apex_dir.join("sharedlibs");
+        std::fs::create_dir(&sharedlibs_dir).unwrap();
+        let sharedlibs_etc = sharedlibs_dir.join("etc");
+        std::fs::create_dir(&sharedlibs_etc).unwrap();
+        std::fs::copy(&container_mock.package_map, sharedlibs_etc.join("package.map")).unwrap();
+        std::fs::copy(&container_mock.flag_map, sharedlibs_etc.join("flag.map")).unwrap();
+        std::fs::copy(&container_mock.flag_val, sharedlibs_etc.join("flag.val")).unwrap();
+        std::fs::copy(&container_mock.flag_info, sharedlibs_etc.join("flag.info")).unwrap();
+
+        // Run initialization pointing to mock_apex
+        aconfigd.initialize_mainline_storage_internal(mock_apex_dir.to_str().unwrap()).unwrap();
+
+        // Verify that only "com.android.valid" is in persist records
+        assert!(aconfigd.persist_storage_records.exists());
+        let pb = read_pb_from_file::<ProtoPersistStorageRecords>(&aconfigd.persist_storage_records)
+            .unwrap();
+
+        let containers: Vec<_> = pb.records.iter().map(|r| r.container()).collect();
+        assert_eq!(containers, vec!["com.android.valid"]);
     }
 }
