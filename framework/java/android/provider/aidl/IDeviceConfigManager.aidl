@@ -4,7 +4,6 @@ package android.provider.aidl;
  * @hide
  */
 interface IDeviceConfigManager {
-// TODO(b/265948914): maybe rename this IDeviceConfigService ? ManagerService?
 
     Map<String, String> getProperties(String namespace, in String[] names);
 
@@ -14,5 +13,4 @@ interface IDeviceConfigManager {
 
     boolean deleteProperty(String namespace, String key);
 
-    // TODO(b/265948914): add remaining methods
 }
