@@ -1,0 +1,11 @@
+[package]
+name = "aflags_protos"
+version = "0.1.0"
+edition = "2024"
+build = "build.rs"
+
+[dependencies]
+protobuf = { workspace = true }
+
+[build-dependencies]
+protobuf-codegen = { workspace = true }

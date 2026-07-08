@@ -8,24 +8,31 @@ default = ["cargo"]
 cargo = []
 
 [dependencies]
-anyhow = "1.0.69"
-protobuf = "3.2.0"
-thiserror = "1.0.56"
-clap = { version = "4.1.8", features = ["derive"] }
-memmap2 = "0.8.0"
-tempfile = "3.13.0"
-log = "0.4"
-android_logger = "0.13"
-libc = "0.2"
-aconfig_storage_file = {path = "../../../../build/tools/aconfig/aconfig_storage_file"}
-aconfig_storage_read_api = {path = "../../../../build/tools/aconfig/aconfig_storage_read_api"}
-aconfig_storage_write_api = {path = "../../../../build/tools/aconfig/aconfig_storage_write_api"}
-aconfigd_protos = {path = "./proto"}
-openssl = "0.10.68"
+anyhow = { workspace = true }
+protobuf = { workspace = true }
+thiserror = { workspace = true }
+clap = { workspace = true }
+memmap2 = { workspace = true }
+tempfile = { workspace = true }
+log = { workspace = true }
+android_logger = { workspace = true }
+libc = { workspace = true }
+aconfig_storage_file = { workspace = true }
+aconfig_storage_read_api = { workspace = true }
+aconfig_storage_write_api = { workspace = true }
+aconfigd_protos = { workspace = true }
+openssl = { workspace = true }
+rustutils = { workspace = true }
+aconfig_new_storage_flags = { workspace = true }
+command-fds = { workspace = true }
+
+[lib]
+name = "aconfigd_rust"
+path = "src/lib.rs"
 
 [[bin]]
 name = "aconfigd-mainline"
 path = "src/main.rs"
 
 [build-dependencies]
-protobuf-codegen = "3.2.0"
+protobuf-codegen = { workspace = true }
