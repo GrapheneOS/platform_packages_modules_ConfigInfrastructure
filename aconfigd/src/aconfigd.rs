@@ -361,8 +361,8 @@ impl Aconfigd {
             && existing_ota_flags.has_build_id()
             && request_pb.build_id() == existing_ota_flags.build_id()
         {
-            let mut merged_flags = existing_ota_flags.overrides.to_vec();
-            merged_flags.extend(request_pb.overrides.clone());
+            let mut merged_flags = request_pb.overrides.to_vec();
+            merged_flags.extend(existing_ota_flags.overrides.clone());
 
             let mut seen_flags = std::collections::HashSet::new();
             let mut new_flags = Vec::new();
@@ -821,6 +821,40 @@ mod tests {
         assert_eq!(ota_flags.overrides.len(), 2);
         assert_eq!(ota_flags.overrides[0], flag1);
         assert_eq!(ota_flags.overrides[1], flag2);
+    }
+
+    #[test]
+    fn test_ota_flag_staging_update_overwrites_existing() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+
+        // First request: stage package_foo.flag_foo = false
+        let mut request1 = ProtoStorageRequestMessage::new();
+        let actual_request1 = request1.mut_ota_staging_message();
+        actual_request1.set_build_id("xyz.123".to_string());
+        let mut flag1 = ProtoFlagOverride::new();
+        flag1.set_package_name("package_foo".to_string());
+        flag1.set_flag_name("flag_foo".to_string());
+        flag1.set_flag_value("false".to_string());
+        actual_request1.overrides.push(flag1);
+        assert!(aconfigd.handle_socket_request(&request1).is_ok());
+
+        // Second request: update package_foo.flag_foo = true for the same build_id
+        let mut request2 = ProtoStorageRequestMessage::new();
+        let actual_request2 = request2.mut_ota_staging_message();
+        actual_request2.set_build_id("xyz.123".to_string());
+        let mut flag1_updated = ProtoFlagOverride::new();
+        flag1_updated.set_package_name("package_foo".to_string());
+        flag1_updated.set_flag_name("flag_foo".to_string());
+        flag1_updated.set_flag_value("true".to_string());
+        actual_request2.overrides.push(flag1_updated.clone());
+        assert!(aconfigd.handle_socket_request(&request2).is_ok());
+
+        let ota_pb_file = root_dir.flags_dir.join("ota.pb");
+        let ota_flags = read_pb_from_file::<ProtoOTAFlagStagingMessage>(&ota_pb_file).unwrap();
+        assert_eq!(ota_flags.build_id(), "xyz.123");
+        assert_eq!(ota_flags.overrides.len(), 1);
+        assert_eq!(ota_flags.overrides[0].flag_value(), "true");
     }
 
     #[test]
