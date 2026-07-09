@@ -571,7 +571,7 @@ impl Aconfigd {
             let return_pb = match self.handle_socket_request(request) {
                 Ok(return_msg) => return_msg,
                 Err(errmsg) => {
-                    error!("failed to handle socket request: {}", errmsg);
+                    debug!("failed to handle socket request: {}", errmsg);
                     let mut return_msg = ProtoStorageReturnMessage::new();
                     return_msg.set_error_message(format!(
                         "failed to handle socket request: {:?}",
