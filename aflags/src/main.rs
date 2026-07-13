@@ -553,7 +553,7 @@ mod tests {
 
     use crate::device_config_source::execute_device_config_command;
     use crate::device_config_source::parse_device_config_output;
-    use rand::Rng;
+    use rand::prelude::*;
 
     struct TestFlagBuilder(Flag);
 
@@ -707,8 +707,8 @@ mod tests {
     #[test]
     #[cfg(not(feature = "cargo"))]
     fn test_set_unset_mainline_beta_flag() {
-        let mut rng = rand::thread_rng();
-        let namespace = rng.r#gen::<u32>().to_string();
+        let mut rng = rand::rng();
+        let namespace = rng.random::<u32>().to_string();
         let mut flag = TestFlagBuilder::new()
             .namespace(&namespace)
             .name("some_flag")
