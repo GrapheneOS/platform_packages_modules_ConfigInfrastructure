@@ -152,7 +152,7 @@ impl FlagSource for DeviceConfigSource {
 mod tests {
     use super::*;
     use crate::{VALUE_DISABLED, VALUE_ENABLED};
-    use rand::Rng;
+    use rand::prelude::*;
 
     const FLAG_SOURCE: DeviceConfigSource = DeviceConfigSource {};
 
@@ -190,8 +190,8 @@ android.flag_two=nonsense
     #[test]
     #[cfg(not(feature = "cargo"))]
     fn test_override_flag() {
-        let mut rng = rand::thread_rng();
-        let namespace = rng.r#gen::<u32>().to_string();
+        let mut rng = rand::rng();
+        let namespace = rng.random::<u32>().to_string();
         FLAG_SOURCE
             .override_flag(&namespace, "aflags_test_package.aflags_test_flag", "false", false)
             .unwrap();
@@ -214,8 +214,8 @@ android.flag_two=nonsense
     #[test]
     #[cfg(not(feature = "cargo"))]
     fn test_unset_flag() {
-        let mut rng = rand::thread_rng();
-        let namespace = rng.r#gen::<u32>().to_string();
+        let mut rng = rand::rng();
+        let namespace = rng.random::<u32>().to_string();
         FLAG_SOURCE
             .override_flag(&namespace, "aflags_test_package.aflags_test_flag", "false", false)
             .unwrap();
