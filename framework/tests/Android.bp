@@ -42,8 +42,8 @@ android_test {
     test_config: "AndroidUnitTest.xml",
 }
 
-java_defaults {
-    name: "AconfigPublicApiCtsTests_defaults",
+android_test {
+    name: "AconfigPublicApiCtsTests",
     srcs: [
         "src/AconfigPublicApiCtsTests.java",
     ],
@@ -59,14 +59,8 @@ java_defaults {
     libs: [
         "framework-configinfrastructure.impl",
     ],
-    // See below comment regarding sdk_version.
     jarjar_rules: ":framework-configinfrastructure-jarjar",
     team: "trendy_team_android_core_experiments",
-}
-
-android_test {
-    name: "AconfigPublicApiCtsTests",
-    defaults: ["AconfigPublicApiCtsTests_defaults"],
     test_suites: [
         "general-tests",
         "cts",
@@ -77,12 +71,13 @@ android_test {
 
 android_ravenwood_test {
     name: "AconfigPublicApiCtsTestsRavenwood",
-    defaults: ["AconfigPublicApiCtsTests_defaults"],
-    auto_gen_config: true,
+    import: {
+        name: "AconfigPublicApiCtsTests",
+    },
 }
 
-java_defaults {
-    name: "AconfigPackageTests_default",
+android_test {
+    name: "AconfigPackageTests",
     srcs: [
         "src/AconfigPackageInternalTests.java",
         "src/AconfigPackageTests.java",
@@ -99,14 +94,6 @@ java_defaults {
     ],
     jarjar_rules: ":framework-configinfrastructure-jarjar",
     team: "trendy_team_android_core_experiments",
-
-    // Commented out for AconfigPackageTestsRavenwood, see below comment.
-    // sdk_version: "module_current",
-}
-
-android_test {
-    name: "AconfigPackageTests",
-    defaults: ["AconfigPackageTests_default"],
     sdk_version: "module_current",
     test_suites: [
         "general-tests",
@@ -115,12 +102,7 @@ android_test {
 
 android_ravenwood_test {
     name: "AconfigPackageTestsRavenwood",
-    defaults: ["AconfigPackageTests_default"],
-    auto_gen_config: true,
-
-    // We can't have a sdk_version here, because aconfig_device_paths_java_util's
-    // sdk_version isn't actually compatible with "module_current".
-    // AconfigPackageTests is using aconfig_device_paths_java_util but
-    // that's allowed because of a soong bug: b/413039369
-    // sdk_version: "module_current",
+    import: {
+        name: "AconfigPackageTests",
+    },
 }

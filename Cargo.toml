@@ -1,0 +1,50 @@
+[workspace]
+members = [
+    "aconfigd",
+    "aconfigd/proto",
+    "aflags",
+    "aflags/cargo_mocks/aflags_protos",
+    "aconfigd/cargo_mocks/aconfig_new_storage_flags",
+    "aconfigd/cargo_mocks/aconfigd_rustutils_mock",
+    "aflags/cargo_mocks/configinfra_framework_flags_rust",
+]
+
+[workspace.dependencies]
+anyhow = { path = "../../../external/rust/android-crates-io/crates/anyhow" }
+protobuf = { path = "../../../external/rust/android-crates-io/crates/protobuf" }
+protobuf-codegen = { path = "../../../external/rust/android-crates-io/crates/protobuf-codegen" }
+thiserror = { path = "../../../external/rust/android-crates-io/crates/thiserror" }
+clap = { path = "../../../external/rust/android-crates-io/crates/clap", features = ["derive"] }
+memmap2 = { path = "../../../external/rust/android-crates-io/crates/memmap2" }
+tempfile = { path = "../../../external/rust/android-crates-io/crates/tempfile" }
+log = { path = "../../../external/rust/android-crates-io/crates/log" }
+android_logger = { path = "../../../external/rust/android-crates-io/crates/android_logger" }
+libc = { path = "../../../external/rust/android-crates-io/crates/libc" }
+base64 = { path = "../../../external/rust/android-crates-io/crates/base64" }
+paste = { path = "../../../external/rust/android-crates-io/crates/paste" }
+regex = { path = "../../../external/rust/android-crates-io/crates/regex" }
+nix = { path = "../../../external/rust/android-crates-io/crates/nix", features = ["user"] }
+rand = { path = "../../../external/rust/android-crates-io/crates/rand" }
+command-fds = { path = "../../../external/rust/android-crates-io/crates/command-fds" }
+openssl = { path = "../../../external/rust/crates/openssl" }
+aconfig_new_storage_flags = { path = "aconfigd/cargo_mocks/aconfig_new_storage_flags" }
+rustutils = { package = "aconfigd_rustutils_mock", path = "aconfigd/cargo_mocks/aconfigd_rustutils_mock" }
+configinfra_framework_flags_rust = { path = "aflags/cargo_mocks/configinfra_framework_flags_rust" }
+mainline_beta_namespace_config = { path = "../../../build/make/tools/aconfig/mainline_beta_namespace_config" }
+aflags_protos = { path = "aflags/cargo_mocks/aflags_protos" }
+aconfig_storage_file = { path = "../../../build/make/tools/aconfig/aconfig_storage_file" }
+aconfig_storage_read_api = { path = "../../../build/make/tools/aconfig/aconfig_storage_read_api" }
+aconfig_storage_write_api = { path = "../../../build/make/tools/aconfig/aconfig_storage_write_api" }
+aconfig_device_paths = { path = "../../../build/make/tools/aconfig/aconfig_device_paths" }
+aconfig_flags = { path = "../../../build/make/tools/aconfig/aconfig_flags" }
+aconfig_protos = { path = "../../../build/make/tools/aconfig/aconfig_protos" }
+logger = { path = "../../../system/logging/rust" }
+aconfigd_protos = { path = "aconfigd/proto" }
+
+[patch.crates-io]
+protobuf = { path = "../../../external/rust/android-crates-io/crates/protobuf" }
+protobuf-codegen = { path = "../../../external/rust/android-crates-io/crates/protobuf-codegen" }
+log = { path = "../../../external/rust/android-crates-io/crates/log" }
+paste = { path = "../../../external/rust/android-crates-io/crates/paste" }
+env_logger = { path = "../../../external/rust/android-crates-io/crates/env_logger" }
+memmap2 = { path = "../../../external/rust/android-crates-io/crates/memmap2" }

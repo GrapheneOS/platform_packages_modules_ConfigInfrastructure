@@ -1,0 +1,4 @@
+[package]
+name = "aconfig_new_storage_flags"
+version = "0.1.0"
+edition = "2024"

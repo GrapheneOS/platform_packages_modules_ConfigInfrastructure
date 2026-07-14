@@ -1249,6 +1249,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "cargo"))]
     fn test_initialize_platform_storage_fresh_install() {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
@@ -1305,6 +1306,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "cargo"))]
     fn test_initialize_mainline_storage() {
         let root_dir = StorageRootDirMock::new();
         let mut aconfigd = create_mock_aconfigd(&root_dir);
