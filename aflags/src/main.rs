@@ -28,7 +28,7 @@ pub use aflags_protos::ProtoFlagStorageBackend as FlagStorageBackend;
 pub use aflags_protos::ProtoFlagType as FlagType;
 pub use aflags_protos::ProtoValuePickedFrom as ValuePickedFrom;
 
-use anyhow::{anyhow, bail, ensure, Result};
+use anyhow::{anyhow, ensure, Result};
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
 use clap::Parser;
@@ -472,9 +472,6 @@ fn list<A: FlagSource, B: FlagSource>(
             Ok(result.into_bytes())
         }
         OutputFormat::Proto => {
-            if !configinfra_framework_flags_rust::aflags_list_proto() {
-                bail!("Protobuf output format is not enabled. Please enable the 'android.provider.flags.aflags_list_proto' flag to use this feature if needed.");
-            }
             let mut flag_list = ProtoFlagList::new();
             flag_list.flags = flags;
             let bytes = flag_list.write_to_bytes()?;
