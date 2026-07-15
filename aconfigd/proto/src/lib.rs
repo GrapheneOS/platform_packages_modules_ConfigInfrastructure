@@ -30,7 +30,15 @@
 // ---- When building with the Android tool-chain ----
 #[cfg(not(feature = "cargo"))]
 mod auto_generated {
-    pub use aconfigd_rust_proto::aconfigd::storage_request_message::list_storage_message::Msg as ProtoListStorageMessageMsg;
+    pub use aconfigd_rust_proto::aconfigd::BootLoopMetadata as ProtoBootLoopMetadata;
+    pub use aconfigd_rust_proto::aconfigd::FlagOverride as ProtoFlagOverride;
+    pub use aconfigd_rust_proto::aconfigd::LocalFlagOverrides as ProtoLocalFlagOverrides;
+    pub use aconfigd_rust_proto::aconfigd::PersistStorageRecord as ProtoPersistStorageRecord;
+    pub use aconfigd_rust_proto::aconfigd::PersistStorageRecords as ProtoPersistStorageRecords;
+    pub use aconfigd_rust_proto::aconfigd::StorageRequestMessage as ProtoStorageRequestMessage;
+    pub use aconfigd_rust_proto::aconfigd::StorageRequestMessages as ProtoStorageRequestMessages;
+    pub use aconfigd_rust_proto::aconfigd::StorageReturnMessage as ProtoStorageReturnMessage;
+    pub use aconfigd_rust_proto::aconfigd::StorageReturnMessages as ProtoStorageReturnMessages;
     pub use aconfigd_rust_proto::aconfigd::storage_request_message::FlagOverrideMessage as ProtoFlagOverrideMessage;
     pub use aconfigd_rust_proto::aconfigd::storage_request_message::FlagOverrideType as ProtoFlagOverrideType;
     pub use aconfigd_rust_proto::aconfigd::storage_request_message::FlagQueryMessage as ProtoFlagQueryMessage;
@@ -40,17 +48,10 @@ mod auto_generated {
     pub use aconfigd_rust_proto::aconfigd::storage_request_message::OTAFlagStagingMessage as ProtoOTAFlagStagingMessage;
     pub use aconfigd_rust_proto::aconfigd::storage_request_message::RemoveLocalOverrideMessage as ProtoRemoveLocalOverrideMessage;
     pub use aconfigd_rust_proto::aconfigd::storage_request_message::RemoveOverrideType as ProtoRemoveOverrideType;
+    pub use aconfigd_rust_proto::aconfigd::storage_request_message::list_storage_message::Msg as ProtoListStorageMessageMsg;
     pub use aconfigd_rust_proto::aconfigd::storage_return_message::FlagQueryReturnMessage as ProtoFlagQueryReturnMessage;
     pub use aconfigd_rust_proto::aconfigd::storage_return_message::ListStorageReturnMessage as ProtoListStorageReturnMessage;
     pub use aconfigd_rust_proto::aconfigd::storage_return_message::Msg as ProtoStorageReturnMessageMsg;
-    pub use aconfigd_rust_proto::aconfigd::FlagOverride as ProtoFlagOverride;
-    pub use aconfigd_rust_proto::aconfigd::LocalFlagOverrides as ProtoLocalFlagOverrides;
-    pub use aconfigd_rust_proto::aconfigd::PersistStorageRecord as ProtoPersistStorageRecord;
-    pub use aconfigd_rust_proto::aconfigd::PersistStorageRecords as ProtoPersistStorageRecords;
-    pub use aconfigd_rust_proto::aconfigd::StorageRequestMessage as ProtoStorageRequestMessage;
-    pub use aconfigd_rust_proto::aconfigd::StorageRequestMessages as ProtoStorageRequestMessages;
-    pub use aconfigd_rust_proto::aconfigd::StorageReturnMessage as ProtoStorageReturnMessage;
-    pub use aconfigd_rust_proto::aconfigd::StorageReturnMessages as ProtoStorageReturnMessages;
 }
 
 // ---- When building with cargo ----
@@ -60,7 +61,15 @@ mod auto_generated {
     // verbatim), but because this is only used during local development, and
     // only if using cargo instead of the Android tool-chain, we allow it
     include!(concat!(env!("OUT_DIR"), "/aconfigd_proto/mod.rs"));
-    pub use aconfigd::storage_request_message::list_storage_message::Msg as ProtoListStorageMessageMsg;
+    pub use aconfigd::BootLoopMetadata as ProtoBootLoopMetadata;
+    pub use aconfigd::FlagOverride as ProtoFlagOverride;
+    pub use aconfigd::LocalFlagOverrides as ProtoLocalFlagOverrides;
+    pub use aconfigd::PersistStorageRecord as ProtoPersistStorageRecord;
+    pub use aconfigd::PersistStorageRecords as ProtoPersistStorageRecords;
+    pub use aconfigd::StorageRequestMessage as ProtoStorageRequestMessage;
+    pub use aconfigd::StorageRequestMessages as ProtoStorageRequestMessages;
+    pub use aconfigd::StorageReturnMessage as ProtoStorageReturnMessage;
+    pub use aconfigd::StorageReturnMessages as ProtoStorageReturnMessages;
     pub use aconfigd::storage_request_message::FlagOverrideMessage as ProtoFlagOverrideMessage;
     pub use aconfigd::storage_request_message::FlagOverrideType as ProtoFlagOverrideType;
     pub use aconfigd::storage_request_message::FlagQueryMessage as ProtoFlagQueryMessage;
@@ -70,17 +79,10 @@ mod auto_generated {
     pub use aconfigd::storage_request_message::OTAFlagStagingMessage as ProtoOTAFlagStagingMessage;
     pub use aconfigd::storage_request_message::RemoveLocalOverrideMessage as ProtoRemoveLocalOverrideMessage;
     pub use aconfigd::storage_request_message::RemoveOverrideType as ProtoRemoveOverrideType;
+    pub use aconfigd::storage_request_message::list_storage_message::Msg as ProtoListStorageMessageMsg;
     pub use aconfigd::storage_return_message::FlagQueryReturnMessage as ProtoFlagQueryReturnMessage;
     pub use aconfigd::storage_return_message::ListStorageReturnMessage as ProtoListStorageReturnMessage;
     pub use aconfigd::storage_return_message::Msg as ProtoStorageReturnMessageMsg;
-    pub use aconfigd::FlagOverride as ProtoFlagOverride;
-    pub use aconfigd::LocalFlagOverrides as ProtoLocalFlagOverrides;
-    pub use aconfigd::PersistStorageRecord as ProtoPersistStorageRecord;
-    pub use aconfigd::PersistStorageRecords as ProtoPersistStorageRecords;
-    pub use aconfigd::StorageRequestMessage as ProtoStorageRequestMessage;
-    pub use aconfigd::StorageRequestMessages as ProtoStorageRequestMessages;
-    pub use aconfigd::StorageReturnMessage as ProtoStorageReturnMessage;
-    pub use aconfigd::StorageReturnMessages as ProtoStorageReturnMessages;
 }
 
 pub use auto_generated::*;

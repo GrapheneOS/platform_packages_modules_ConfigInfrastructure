@@ -29,6 +29,9 @@ mod test_utils;
 #[non_exhaustive]
 #[derive(thiserror::Error, Debug)]
 pub enum AconfigdError {
+    #[error("failed to create directory {}: {:?}", .dir, .errmsg)]
+    FailToCreateDir { dir: String, errmsg: std::io::Error },
+
     #[error("failed to update file permission of {} to {}: {:?}", .file, .mode, .errmsg)]
     FailToUpdateFilePerm { file: String, mode: u32, errmsg: std::io::Error },
 

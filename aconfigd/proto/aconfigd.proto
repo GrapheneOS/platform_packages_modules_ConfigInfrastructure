@@ -44,6 +44,12 @@ message LocalFlagOverrides {
   repeated FlagOverride overrides = 1;
 }
 
+message BootLoopMetadata {
+  optional uint32 boot_count = 1;
+  optional string build_fingerprint = 2;
+}
+
+
 // incoming request to aconfigd
 message StorageRequestMessage {
   // new storage notification
