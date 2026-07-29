@@ -21,11 +21,11 @@ use crate::utils::{
     remove_file, write_pb_to_file,
 };
 use aconfigd_protos::{
-    ProtoFlagOverrideMessage, ProtoFlagQueryMessage, ProtoFlagQueryReturnMessage,
-    ProtoListStorageMessage, ProtoListStorageMessageMsg, ProtoNewStorageMessage,
-    ProtoOTAFlagStagingMessage, ProtoPersistStorageRecords, ProtoRemoveLocalOverrideMessage,
-    ProtoStorageRequestMessage, ProtoStorageRequestMessageMsg, ProtoStorageRequestMessages,
-    ProtoStorageReturnMessage, ProtoStorageReturnMessages,
+    ProtoBootLoopMetadata, ProtoFlagOverrideMessage, ProtoFlagQueryMessage,
+    ProtoFlagQueryReturnMessage, ProtoListStorageMessage, ProtoListStorageMessageMsg,
+    ProtoNewStorageMessage, ProtoOTAFlagStagingMessage, ProtoPersistStorageRecords,
+    ProtoRemoveLocalOverrideMessage, ProtoStorageRequestMessage, ProtoStorageRequestMessageMsg,
+    ProtoStorageRequestMessages, ProtoStorageReturnMessage, ProtoStorageReturnMessages,
 };
 use log::{debug, error, warn};
 use std::io::{Read, Write};
@@ -166,6 +166,11 @@ impl Aconfigd {
     /// storage files and create new boot storage files for each platform
     /// partitions
     pub fn initialize_platform_storage(&mut self) -> Result<(), AconfigdError> {
+        if aconfig_new_storage_flags::enable_boot_loop_detector() {
+            if let Err(e) = self.check_and_increment_boot_count() {
+                warn!("failed to check and increment boot count: {:?}", e);
+            }
+        }
         let mut initialized_containers = Vec::new();
 
         for container in ["system", "system_ext", "product", "vendor"] {
@@ -597,6 +602,42 @@ impl Aconfigd {
         Ok(())
     }
 
+    /// Check and increment boot count for boot loop detection
+    pub fn check_and_increment_boot_count(&mut self) -> Result<(), AconfigdError> {
+        let flags_dir = self.root_dir.join("flags");
+        if !flags_dir.exists() {
+            std::fs::create_dir_all(&flags_dir).map_err(|errmsg| {
+                AconfigdError::FailToCreateDir { dir: flags_dir.display().to_string(), errmsg }
+            })?;
+        }
+
+        let boot_pb_file = flags_dir.join("boot_count.pb");
+        let mut boot_metadata = read_pb_from_file::<ProtoBootLoopMetadata>(&boot_pb_file)?;
+
+        if boot_metadata.has_build_fingerprint()
+            && boot_metadata.build_fingerprint() != self.build_fingerprint
+        {
+            debug!(
+                "detecting build fingerprint changes from {} to {}; resetting boot count",
+                boot_metadata.build_fingerprint(),
+                &self.build_fingerprint
+            );
+            boot_metadata.set_boot_count(0);
+        }
+
+        let new_count = boot_metadata.boot_count() + 1;
+        boot_metadata.set_boot_count(new_count);
+        boot_metadata.set_build_fingerprint(self.build_fingerprint.clone());
+
+        if new_count >= 3 {
+            warn!("boot loop threshold reached: boot_count = {}", new_count);
+            // Action when boot_count reaches threshold left blank as requested.
+        }
+
+        write_pb_to_file(&boot_metadata, &boot_pb_file)?;
+        Ok(())
+    }
+
     /// Update bootloader with special flags
     pub fn update_bootloader(&mut self) -> Result<(), AconfigdError> {
         self.storage_manager.update_bootloader()
@@ -609,7 +650,7 @@ mod tests {
     use crate::test_utils::{ContainerMock, StorageRootDirMock, has_same_content};
     use crate::utils::{get_files_digest, read_pb_from_file, write_pb_to_file};
     use aconfigd_protos::{
-        ProtoFlagOverride, ProtoFlagOverrideType, ProtoLocalFlagOverrides,
+        ProtoBootLoopMetadata, ProtoFlagOverride, ProtoFlagOverrideType, ProtoLocalFlagOverrides,
         ProtoPersistStorageRecord,
     };
     use std::net::Shutdown;
@@ -1535,5 +1576,42 @@ mod tests {
 
         let containers: Vec<_> = pb.records.iter().map(|r| r.container()).collect();
         assert_eq!(containers, vec!["com.android.valid"]);
+    }
+
+    #[test]
+    fn test_boot_count_increment() {
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        aconfigd.build_fingerprint =
+            "google/cheetah/cheetah:13/TD1A.220804.031/8933341:userdebug/dev-keys".to_string();
+
+        let boot_pb_file = root_dir.flags_dir.join("boot_count.pb");
+        assert!(!boot_pb_file.exists());
+
+        // First boot
+        aconfigd.check_and_increment_boot_count().unwrap();
+        assert!(boot_pb_file.exists());
+        let mut metadata = read_pb_from_file::<ProtoBootLoopMetadata>(&boot_pb_file).unwrap();
+        assert_eq!(metadata.boot_count(), 1);
+        assert_eq!(
+            metadata.build_fingerprint(),
+            "google/cheetah/cheetah:13/TD1A.220804.031/8933341:userdebug/dev-keys"
+        );
+
+        // Second boot
+        aconfigd.check_and_increment_boot_count().unwrap();
+        metadata = read_pb_from_file::<ProtoBootLoopMetadata>(&boot_pb_file).unwrap();
+        assert_eq!(metadata.boot_count(), 2);
+
+        // Any build fingerprint change (even a minor build number increment) resets boot count to 1
+        aconfigd.build_fingerprint =
+            "google/cheetah/cheetah:13/TD1A.220804.032/8933342:userdebug/dev-keys".to_string();
+        aconfigd.check_and_increment_boot_count().unwrap();
+        metadata = read_pb_from_file::<ProtoBootLoopMetadata>(&boot_pb_file).unwrap();
+        assert_eq!(metadata.boot_count(), 1);
+        assert_eq!(
+            metadata.build_fingerprint(),
+            "google/cheetah/cheetah:13/TD1A.220804.032/8933342:userdebug/dev-keys"
+        );
     }
 }

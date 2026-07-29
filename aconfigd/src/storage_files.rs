@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
+use crate::AconfigdError;
 use crate::utils::{
     copy_file, get_file_mtime, get_files_digest, read_pb_from_file, remove_file, write_pb_to_file,
 };
-use crate::AconfigdError;
 use aconfig_storage_file::{
-    list_flags, list_flags_with_info, FlagInfoBit, FlagValueSummary, FlagValueType,
+    FlagInfoBit, FlagValueSummary, FlagValueType, list_flags, list_flags_with_info,
 };
 use aconfig_storage_read_api::{
     get_boolean_flag_value, get_flag_read_context, get_int64_flag_value, get_package_read_context,
@@ -507,11 +507,7 @@ impl StorageFiles {
                         errmsg,
                     }
                 })?;
-                if value {
-                    Ok(String::from("true"))
-                } else {
-                    Ok(String::from("false"))
-                }
+                if value { Ok(String::from("true")) } else { Ok(String::from("false")) }
             }
             FlagValueType::Int64 => {
                 let value = get_int64_flag_value(file, context.flag_index).map_err(|errmsg| {
@@ -1196,7 +1192,7 @@ impl StorageFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{has_same_content, ContainerMock, StorageRootDirMock};
+    use crate::test_utils::{ContainerMock, StorageRootDirMock, has_same_content};
     use crate::utils::get_file_mtime;
     use aconfig_storage_file::StoredFlagType;
 
