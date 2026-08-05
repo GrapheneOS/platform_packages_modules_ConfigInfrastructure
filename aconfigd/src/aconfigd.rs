@@ -46,34 +46,26 @@ pub struct Aconfigd {
 impl Aconfigd {
     /// Constructor
     pub fn new(root_dir: &Path, records: &Path) -> Self {
-        let build_fingerprint = if aconfig_new_storage_flags::detect_device_build_switch() {
-            match get_build_fingerprint() {
-                Ok(fingerprint) => {
-                    debug!("device build fingerprint {}", fingerprint);
-                    fingerprint
-                }
-                Err(errmsg) => {
-                    debug!("failed to get device build fingerprint {}", errmsg);
-                    String::from("Error")
-                }
+        let build_fingerprint = match get_build_fingerprint() {
+            Ok(fingerprint) => {
+                debug!("device build fingerprint {}", fingerprint);
+                fingerprint
             }
-        } else {
-            String::new()
+            Err(errmsg) => {
+                debug!("failed to get device build fingerprint {}", errmsg);
+                String::from("Error")
+            }
         };
 
-        let security_patch = if aconfig_new_storage_flags::detect_device_build_switch() {
-            match get_security_patch() {
-                Ok(date) => {
-                    debug!("device security patch {}", date);
-                    date
-                }
-                Err(errmsg) => {
-                    debug!("failed to get device security patch {}", errmsg);
-                    String::from("Error")
-                }
+        let security_patch = match get_security_patch() {
+            Ok(date) => {
+                debug!("device security patch {}", date);
+                date
             }
-        } else {
-            String::new()
+            Err(errmsg) => {
+                debug!("failed to get device security patch {}", errmsg);
+                String::from("Error")
+            }
         };
 
         Self {
