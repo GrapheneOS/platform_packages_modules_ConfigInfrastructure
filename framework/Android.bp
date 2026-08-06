@@ -48,6 +48,7 @@ java_sdk_library {
     impl_library_visibility: [
         "//packages/modules/ConfigInfrastructure:__subpackages__",
         "//frameworks/base/ravenwood",
+        "//build/make/tools/aconfig/aconfig",
     ],
     libs: [
         "unsupportedappusage",
@@ -138,5 +139,24 @@ filegroup {
     name: "framework-configinfrastructure-jarjar",
     srcs: [
         "jarjar-rules.txt",
+    ],
+}
+
+java_library {
+    name: "aconfig_storage_test_utils",
+    srcs: ["testutils/java/android/os/flagging/*.java"],
+    static_libs: [
+        "aconfig_storage_file_java",
+    ],
+    libs: [
+        "aconfig_storage_stub",
+    ],
+    jarjar_rules: ":framework-configinfrastructure-jarjar",
+    host_supported: true,
+    test_only: true,
+    sdk_version: "core_current",
+    visibility: [
+        "//packages/modules/ConfigInfrastructure:__subpackages__",
+        "//build/make/tools/aconfig:__subpackages__",
     ],
 }
