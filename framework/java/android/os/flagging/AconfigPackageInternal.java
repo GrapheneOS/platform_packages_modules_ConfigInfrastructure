@@ -19,6 +19,7 @@ package android.os.flagging;
 import static android.aconfig.storage.TableUtils.StorageFilesBundle;
 
 import android.aconfig.storage.AconfigStorageException;
+import android.aconfig.storage.FlagTable;
 import android.aconfig.storage.FlagValueList;
 import android.aconfig.storage.PackageTable;
 import android.annotation.Hide;
@@ -77,7 +78,7 @@ public class AconfigPackageInternal {
         if (pNode.hasPackageFingerprint() && packageFingerprint != pNode.getPackageFingerprint()) {
             throw new AconfigStorageException(
                     AconfigStorageException.ERROR_FILE_FINGERPRINT_MISMATCH,
-                    "package " + packageName + "fingerprint doesn't match the one on device");
+                    "package " + packageName + " fingerprint doesn't match the one on device");
         }
 
         return new AconfigPackageInternal(vList, pNode.getBooleanStartIndex());
@@ -99,5 +100,25 @@ public class AconfigPackageInternal {
     @UnsupportedAppUsage
     public boolean getBooleanFlagValue(int index) {
         return mFlagValueList.getBoolean(index + mPackageBooleanStartOffset);
+    }
+
+    /**
+     * @hide
+     */
+    public static void addStorageFilesForTesting(
+            @NonNull String packageName,
+            @NonNull Object pTable,
+            @NonNull Object fTable,
+            @NonNull Object fValueList) {
+        StorageFilesBundle files = new StorageFilesBundle(
+                (PackageTable) pTable, (FlagTable) fTable, (FlagValueList) fValueList);
+        AconfigPackage.sStorageFilesCache.put(packageName, files);
+    }
+
+    /**
+     * @hide
+     */
+    public static void removeStorageFilesForTesting(String packageName) {
+        AconfigPackage.sStorageFilesCache.remove(packageName);
     }
 }
