@@ -173,6 +173,8 @@ impl Aconfigd {
             let default_flag_map = aconfig_dir.join("flag.map");
             let default_flag_val = aconfig_dir.join("flag.val");
             let default_flag_info = aconfig_dir.join("flag.info");
+            let default_flags_pb =
+                PathBuf::from("/".to_string() + container + "/etc/aconfig_flags.pb");
 
             if !default_package_map.exists()
                 || !default_flag_map.exists()
@@ -201,6 +203,7 @@ impl Aconfigd {
                 &default_flag_map,
                 &default_flag_val,
                 &default_flag_info,
+                &default_flags_pb,
             )?;
             initialized_containers.push(container);
         }
@@ -282,6 +285,7 @@ impl Aconfigd {
             let default_flag_map = etc_dir.join("flag.map");
             let default_flag_val = etc_dir.join("flag.val");
             let default_flag_info = etc_dir.join("flag.info");
+            let default_flags_pb = etc_dir.join("aconfig_flags.pb");
 
             if !default_package_map.exists()
                 || !default_flag_val.exists()
@@ -308,6 +312,7 @@ impl Aconfigd {
                 &default_flag_map,
                 &default_flag_val,
                 &default_flag_info,
+                &default_flags_pb,
             )?;
             initialized_containers.push(container.clone());
         }
@@ -400,6 +405,7 @@ impl Aconfigd {
             Path::new(request_pb.flag_map()),
             Path::new(request_pb.flag_value()),
             Path::new(request_pb.flag_info()),
+            Path::new(request_pb.flags_pb()),
         )?;
 
         self.storage_manager.write_persist_storage_records_to_file(
@@ -661,6 +667,7 @@ mod tests {
         actual_request.set_flag_map(container.flag_map.display().to_string());
         actual_request.set_flag_value(container.flag_val.display().to_string());
         actual_request.set_flag_info(container.flag_info.display().to_string());
+        actual_request.set_flags_pb(container.flags_pb.display().to_string());
         let return_msg = aconfigd.handle_socket_request(&request);
         assert!(return_msg.is_ok());
     }
@@ -691,15 +698,16 @@ mod tests {
         assert!(boot_flag_info.exists());
         assert!(has_same_content(&container.flag_info, &boot_flag_info));
 
-        let digest = get_files_digest(
-            &[
-                container.package_map.as_path(),
-                container.flag_map.as_path(),
-                container.flag_val.as_path(),
-                container.flag_info.as_path(),
-            ][..],
-        )
-        .unwrap();
+        let mut files_to_digest = vec![
+            container.package_map.as_path(),
+            container.flag_map.as_path(),
+            container.flag_val.as_path(),
+            container.flag_info.as_path(),
+        ];
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() && container.flags_pb.exists() {
+            files_to_digest.push(container.flags_pb.as_path());
+        }
+        let digest = get_files_digest(&files_to_digest[..]).unwrap();
         let pb = read_pb_from_file::<ProtoPersistStorageRecords>(&aconfigd.persist_storage_records)
             .unwrap();
         assert_eq!(pb.records.len(), 1);
@@ -711,6 +719,9 @@ mod tests {
         entry.set_flag_val(container.flag_val.display().to_string());
         entry.set_flag_info(container.flag_info.display().to_string());
         entry.set_digest(digest);
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            entry.set_flags_pb(container.flags_pb.display().to_string());
+        }
         assert_eq!(pb.records[0], entry);
     }
 
@@ -1324,15 +1335,18 @@ mod tests {
             entry.set_flag_map(default_flag_map.display().to_string());
             entry.set_flag_val(default_flag_val.display().to_string());
             entry.set_flag_info(default_flag_info.display().to_string());
-            let digest = get_files_digest(
-                &[
-                    default_package_map.as_path(),
-                    default_flag_map.as_path(),
-                    default_flag_val.as_path(),
-                    default_flag_info.as_path(),
-                ][..],
-            )
-            .unwrap();
+            let mut files_to_digest = vec![
+                default_package_map.as_path(),
+                default_flag_map.as_path(),
+                default_flag_val.as_path(),
+                default_flag_info.as_path(),
+            ];
+            let default_flags_pb =
+                PathBuf::from("/".to_string() + container + "/etc/aconfig_flags.pb");
+            if aconfig_flags_rust::enable_aconfig_flag_grouping() && default_flags_pb.exists() {
+                files_to_digest.push(default_flags_pb.as_path());
+            }
+            let digest = get_files_digest(&files_to_digest[..]).unwrap();
             entry.set_digest(digest);
             assert!(pb.records.iter().any(|x| *x == entry));
         }

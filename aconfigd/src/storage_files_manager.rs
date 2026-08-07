@@ -15,11 +15,14 @@
  */
 
 use crate::AconfigdError;
-use crate::storage_files::{FlagSnapshot, StorageFiles};
-use crate::utils::{get_files_digest, read_pb_from_file, remove_file, write_pb_to_file};
+use crate::storage_files::{FlagKey, FlagSnapshot, GroupMappingTable, StorageFiles};
+use crate::utils::{
+    get_file_mtime, get_files_digest, read_pb_from_file, remove_file, write_pb_to_file,
+};
 use aconfig_storage_file::FlagInfoBit;
 use aconfigd_protos::{
-    ProtoFlagOverride, ProtoFlagOverrideType, ProtoLocalFlagOverrides, ProtoOTAFlagStagingMessage,
+    ProtoFlagOverride, ProtoFlagOverrideType, ProtoGroupMapping, ProtoGroupMappingGroup,
+    ProtoGroupMappingPackageMembers, ProtoLocalFlagOverrides, ProtoOTAFlagStagingMessage,
     ProtoPersistStorageRecord, ProtoPersistStorageRecords, ProtoRemoveOverrideType,
 };
 use log::{debug, warn};
@@ -86,6 +89,7 @@ impl StorageFilesManager {
         default_flag_map: &Path,
         default_flag_val: &Path,
         default_flag_info: &Path,
+        default_flags_pb: &Path,
     ) -> Result<&mut StorageFiles, AconfigdError> {
         if self.all_storage_files.contains_key(container) {
             debug!(
@@ -102,6 +106,7 @@ impl StorageFilesManager {
                 default_flag_map,
                 default_flag_val,
                 default_flag_info,
+                default_flags_pb,
                 &self.root_dir,
             )?,
         );
@@ -119,6 +124,7 @@ impl StorageFilesManager {
         default_flag_map: &Path,
         default_flag_val: &Path,
         default_flag_info: &Path,
+        default_flags_pb: &Path,
     ) -> Result<(), AconfigdError> {
         debug!("update {} storage files", container);
         let mut storage_files = self
@@ -138,6 +144,7 @@ impl StorageFilesManager {
             default_flag_map,
             default_flag_val,
             default_flag_info,
+            default_flags_pb,
         )?;
 
         // restage server overrides
@@ -183,12 +190,20 @@ impl StorageFilesManager {
         default_flag_map: &Path,
         default_flag_val: &Path,
         default_flag_info: &Path,
+        default_flags_pb: &Path,
     ) -> Result<(), AconfigdError> {
         match self.get_storage_files(container) {
             Some(storage_files) => {
-                let digest = get_files_digest(
-                    &[default_package_map, default_flag_map, default_flag_val, default_flag_info][..],
-                )?;
+                let mut files_to_digest = vec![
+                    default_package_map,
+                    default_flag_map,
+                    default_flag_val,
+                    default_flag_info,
+                ];
+                if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+                    files_to_digest.push(default_flags_pb);
+                }
+                let digest = get_files_digest(&files_to_digest[..])?;
                 if storage_files.storage_record.digest != digest {
                     self.update_container_storage_files(
                         container,
@@ -196,6 +211,7 @@ impl StorageFilesManager {
                         default_flag_map,
                         default_flag_val,
                         default_flag_info,
+                        default_flags_pb,
                     )?;
                 } else {
                     debug!("no need to update {}, computed digest matches with record", container);
@@ -208,6 +224,7 @@ impl StorageFilesManager {
                     default_flag_map,
                     default_flag_val,
                     default_flag_info,
+                    default_flags_pb,
                 )?;
             }
         }
@@ -247,6 +264,7 @@ impl StorageFilesManager {
                 &record.default_flag_map,
                 &record.default_flag_val,
                 &record.default_flag_info,
+                &record.default_flags_pb,
             )?;
         }
         self.update_bootloader()?;
@@ -392,6 +410,9 @@ impl StorageFilesManager {
                 entry.set_flag_val(record.default_flag_val.display().to_string());
                 entry.set_flag_info(record.default_flag_info.display().to_string());
                 entry.set_digest(record.digest.clone());
+                if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+                    entry.set_flags_pb(record.default_flags_pb.display().to_string());
+                }
                 entry
             })
             .collect();
@@ -620,6 +641,7 @@ mod tests {
                 &container.flag_map,
                 &container.flag_val,
                 &container.flag_info,
+                &container.flags_pb,
             )
             .unwrap();
     }
@@ -633,6 +655,16 @@ mod tests {
 
         let storage_files = manager.get_storage_files(&container.name).unwrap();
 
+        let mut files_to_digest = vec![
+            container.package_map.as_path(),
+            container.flag_map.as_path(),
+            container.flag_val.as_path(),
+            container.flag_info.as_path(),
+        ];
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            files_to_digest.push(container.flags_pb.as_path());
+        }
+
         let expected_record = StorageRecord {
             version: 1,
             container: String::from("mockup"),
@@ -640,22 +672,16 @@ mod tests {
             default_flag_map: container.flag_map.clone(),
             default_flag_val: container.flag_val.clone(),
             default_flag_info: container.flag_info.clone(),
+            default_flags_pb: container.flags_pb.clone(),
             persist_package_map: root_dir.maps_dir.join("mockup.package.map"),
             persist_flag_map: root_dir.maps_dir.join("mockup.flag.map"),
             persist_flag_val: root_dir.flags_dir.join("mockup.val"),
             persist_flag_info: root_dir.flags_dir.join("mockup.info"),
+            persist_group_pb: root_dir.maps_dir.join("mockup.group.pb"),
             local_overrides: root_dir.flags_dir.join("mockup_local_overrides.pb"),
             boot_flag_val: root_dir.boot_dir.join("mockup.val"),
             boot_flag_info: root_dir.boot_dir.join("mockup.info"),
-            digest: get_files_digest(
-                &[
-                    container.package_map.as_path(),
-                    container.flag_map.as_path(),
-                    container.flag_val.as_path(),
-                    container.flag_info.as_path(),
-                ][..],
-            )
-            .unwrap(),
+            digest: get_files_digest(&files_to_digest[..]).unwrap(),
         };
 
         let expected_storage_files = StorageFiles {
@@ -669,6 +695,7 @@ mod tests {
             persist_flag_info: None,
             mutable_boot_flag_val: None,
             mutable_boot_flag_info: None,
+            group_mapping_table: None,
         };
 
         assert_eq!(storage_files, &expected_storage_files);
@@ -721,6 +748,7 @@ mod tests {
                 &container.flag_map,
                 &container.flag_val,
                 &container.flag_info,
+                &container.flags_pb,
             )
             .unwrap();
 
@@ -804,6 +832,7 @@ mod tests {
                 &container.flag_map,
                 &container.flag_val,
                 &container.flag_info,
+                &container.flags_pb,
             )
             .unwrap();
 
@@ -862,6 +891,7 @@ mod tests {
                 &container.flag_map,
                 &container.flag_val,
                 &container.flag_info,
+                &container.flags_pb,
             )
             .unwrap();
 
@@ -1193,15 +1223,16 @@ mod tests {
         entry.set_flag_map(container.flag_map.display().to_string());
         entry.set_flag_val(container.flag_val.display().to_string());
         entry.set_flag_info(container.flag_info.display().to_string());
-        let digest = get_files_digest(
-            &[
-                container.package_map.as_path(),
-                container.flag_map.as_path(),
-                container.flag_val.as_path(),
-                container.flag_info.as_path(),
-            ][..],
-        )
-        .unwrap();
+        let mut files_to_digest = vec![
+            container.package_map.as_path(),
+            container.flag_map.as_path(),
+            container.flag_val.as_path(),
+            container.flag_info.as_path(),
+        ];
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            files_to_digest.push(container.flags_pb.as_path());
+        }
+        let digest = get_files_digest(&files_to_digest[..]).unwrap();
         entry.set_digest(digest);
         assert_eq!(pb.records[0], entry);
         assert_eq!(pb.build_fingerprint(), String::from("some.build.fingerprint"));

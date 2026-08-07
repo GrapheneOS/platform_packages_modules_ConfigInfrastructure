@@ -29,12 +29,38 @@ use aconfig_storage_write_api::{
     map_mutable_storage_file, set_boolean_flag_value, set_flag_has_local_override,
     set_flag_has_server_override, set_int64_flag_value,
 };
-use aconfigd_protos::{ProtoFlagOverride, ProtoLocalFlagOverrides, ProtoPersistStorageRecord};
+use aconfigd_protos::{
+    ProtoFlagOverride, ProtoGroupMapping, ProtoGroupMappingGroup, ProtoGroupMappingPackageMembers,
+    ProtoLocalFlagOverrides, ProtoPersistStorageRecord,
+};
 use anyhow::anyhow;
 use log::debug;
 use memmap2::{Mmap, MmapMut};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Hash, Eq, PartialEq)]
+pub(crate) struct FlagKey {
+    pub package_name: String,
+    pub flag_name: String,
+}
+
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
+pub(crate) struct GroupMappingTable {
+    pub group_to_members: HashMap<FlagKey, Vec<FlagKey>>,
+    pub member_to_group: HashMap<FlagKey, FlagKey>,
+}
+
+impl GroupMappingTable {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn add_mapping(&mut self, member: FlagKey, group: FlagKey) {
+        self.group_to_members.entry(group.clone()).or_default().push(member.clone());
+        self.member_to_group.insert(member, group);
+    }
+}
 
 // In memory data structure for storage file locations for each container
 #[derive(PartialEq, Debug, Clone)]
@@ -45,10 +71,12 @@ pub(crate) struct StorageRecord {
     pub default_flag_map: PathBuf,    // default flag map file
     pub default_flag_val: PathBuf,    // default flag val file
     pub default_flag_info: PathBuf,   // default flag info file
+    pub default_flags_pb: PathBuf,    // default aconfig_flags.pb file
     pub persist_package_map: PathBuf, // persist package.map file
     pub persist_flag_map: PathBuf,    // persist flag.map file
     pub persist_flag_val: PathBuf,    // persist flag.val file
     pub persist_flag_info: PathBuf,   // persist flag.info file
+    pub persist_group_pb: PathBuf,    // persist group.pb file
     pub local_overrides: PathBuf,     // local overrides pb file
     pub boot_flag_val: PathBuf,       // boot flag.val file
     pub boot_flag_info: PathBuf,      // boot flag.info file
@@ -68,6 +96,7 @@ pub(crate) struct StorageFiles {
     pub persist_flag_info: Option<MmapMut>,      // persist flag info file
     pub mutable_boot_flag_val: Option<MmapMut>,  // mutable boot flag value file
     pub mutable_boot_flag_info: Option<MmapMut>, // mutable boot flag info file
+    pub group_mapping_table: Option<GroupMappingTable>,
 }
 
 // Compare two options of mmap/mmapmut
@@ -85,6 +114,7 @@ fn same_mmap_contents<T: std::ops::Deref<Target = [u8]>>(
 impl PartialEq for StorageFiles {
     fn eq(&self, other: &Self) -> bool {
         self.storage_record == other.storage_record
+            && self.group_mapping_table == other.group_mapping_table
             && same_mmap_contents(&self.package_map, &other.package_map)
             && same_mmap_contents(&self.flag_map, &other.flag_map)
             && same_mmap_contents(&self.flag_val, &other.flag_val)
@@ -132,6 +162,7 @@ impl StorageFiles {
         flag_map: &Path,
         flag_val: &Path,
         flag_info: &Path,
+        flags_pb: &Path,
         root_dir: &Path,
     ) -> Result<Self, AconfigdError> {
         debug!("create storage files object from container {}", container);
@@ -140,6 +171,11 @@ impl StorageFiles {
                 AconfigdError::FailToGetFileVersion { file: flag_val.display().to_string(), errmsg }
             })?;
 
+        let mut files_to_digest = vec![package_map, flag_map, flag_val, flag_info];
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            files_to_digest.push(flags_pb);
+        }
+
         let record = StorageRecord {
             version,
             container: container.to_string(),
@@ -147,16 +183,18 @@ impl StorageFiles {
             default_flag_map: flag_map.to_path_buf(),
             default_flag_val: flag_val.to_path_buf(),
             default_flag_info: flag_info.to_path_buf(),
+            default_flags_pb: flags_pb.to_path_buf(),
             persist_package_map: root_dir.join("maps").join(container.to_string() + ".package.map"),
             persist_flag_map: root_dir.join("maps").join(container.to_string() + ".flag.map"),
             persist_flag_val: root_dir.join("flags").join(container.to_string() + ".val"),
             persist_flag_info: root_dir.join("flags").join(container.to_string() + ".info"),
+            persist_group_pb: root_dir.join("maps").join(container.to_string() + ".group.pb"),
             local_overrides: root_dir
                 .join("flags")
                 .join(container.to_string() + "_local_overrides.pb"),
             boot_flag_val: root_dir.join("boot").join(container.to_string() + ".val"),
             boot_flag_info: root_dir.join("boot").join(container.to_string() + ".info"),
-            digest: get_files_digest(&[package_map, flag_map, flag_val, flag_info][..])?,
+            digest: get_files_digest(&files_to_digest[..])?,
         };
 
         debug!("copy {} storage files to persist and boot directories", container);
@@ -181,6 +219,7 @@ impl StorageFiles {
             persist_flag_info: None,
             mutable_boot_flag_val: None,
             mutable_boot_flag_info: None,
+            group_mapping_table: None,
         };
 
         Ok(files)
@@ -199,12 +238,14 @@ impl StorageFiles {
             default_flag_map: PathBuf::from(pb.flag_map()),
             default_flag_val: PathBuf::from(pb.flag_val()),
             default_flag_info: PathBuf::from(pb.flag_info()),
+            default_flags_pb: PathBuf::from(pb.flags_pb()),
             persist_package_map: root_dir
                 .join("maps")
                 .join(pb.container().to_string() + ".package.map"),
             persist_flag_map: root_dir.join("maps").join(pb.container().to_string() + ".flag.map"),
             persist_flag_val: root_dir.join("flags").join(pb.container().to_string() + ".val"),
             persist_flag_info: root_dir.join("flags").join(pb.container().to_string() + ".info"),
+            persist_group_pb: root_dir.join("maps").join(pb.container().to_string() + ".group.pb"),
             local_overrides: root_dir
                 .join("flags")
                 .join(pb.container().to_string() + "_local_overrides.pb"),
@@ -224,7 +265,118 @@ impl StorageFiles {
             persist_flag_info: None,
             mutable_boot_flag_val: None,
             mutable_boot_flag_info: None,
+            group_mapping_table: None,
         })
+    }
+
+    /// Get group mapping table lazily
+    pub(crate) fn get_group_mapping_table(
+        &mut self,
+    ) -> Result<Option<&GroupMappingTable>, AconfigdError> {
+        if !aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            return Ok(None);
+        }
+        if self.group_mapping_table.is_none() {
+            let flags_pb_path = &self.storage_record.default_flags_pb;
+            let group_pb_cache_path = &self.storage_record.persist_group_pb;
+            if flags_pb_path.exists() || group_pb_cache_path.exists() {
+                let table =
+                    Self::get_or_create_group_mapping_cache(flags_pb_path, group_pb_cache_path)?;
+                self.group_mapping_table = Some(table);
+            } else {
+                self.group_mapping_table = Some(GroupMappingTable::new());
+            }
+        }
+        Ok(self.group_mapping_table.as_ref())
+    }
+
+    /// Extract group mappings from aconfig_flags.pb
+    pub(crate) fn extract_group_mappings_from_flags_pb(
+        flags_pb_path: &Path,
+    ) -> Result<GroupMappingTable, AconfigdError> {
+        let parsed_flags = read_pb_from_file::<aconfig_protos::ProtoParsedFlags>(flags_pb_path)?;
+        let mut table = GroupMappingTable::new();
+        for flag in parsed_flags.parsed_flag.iter() {
+            if let Some(group_info) = flag.group_info.as_ref() {
+                if group_info.is_group_activated() && group_info.group.is_some() {
+                    let group_ref = group_info.group.as_ref().unwrap();
+                    let group_key = FlagKey {
+                        package_name: group_ref.package().to_string(),
+                        flag_name: group_ref.name().to_string(),
+                    };
+                    let member_key = FlagKey {
+                        package_name: flag.package().to_string(),
+                        flag_name: flag.name().to_string(),
+                    };
+                    table.add_mapping(member_key, group_key);
+                }
+            }
+        }
+        Ok(table)
+    }
+
+    /// Get or create compact group mapping cache (.group.pb)
+    pub(crate) fn get_or_create_group_mapping_cache(
+        flags_pb_path: &Path,
+        group_pb_cache_path: &Path,
+    ) -> Result<GroupMappingTable, AconfigdError> {
+        if !aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            return Ok(GroupMappingTable::new());
+        }
+
+        if group_pb_cache_path.exists() {
+            if let Ok(pb) = read_pb_from_file::<ProtoGroupMapping>(group_pb_cache_path) {
+                let mut table = GroupMappingTable::new();
+                for group in pb.groups.iter() {
+                    let group_key = FlagKey {
+                        package_name: group.group_package().to_string(),
+                        flag_name: group.group_flag().to_string(),
+                    };
+                    for pkg_members in group.package_members.iter() {
+                        let pkg_name = pkg_members.package();
+                        for flag_name in pkg_members.flag_names.iter() {
+                            let member_key = FlagKey {
+                                package_name: pkg_name.to_string(),
+                                flag_name: flag_name.clone(),
+                            };
+                            table.add_mapping(member_key, group_key.clone());
+                        }
+                    }
+                }
+                return Ok(table);
+            }
+        }
+
+        if !flags_pb_path.exists() {
+            return Ok(GroupMappingTable::new());
+        }
+
+        let table = Self::extract_group_mappings_from_flags_pb(flags_pb_path)?;
+
+        let mut pb = ProtoGroupMapping::new();
+        for (group, members) in &table.group_to_members {
+            let mut group_pb = ProtoGroupMappingGroup::new();
+            group_pb.set_group_package(group.package_name.clone());
+            group_pb.set_group_flag(group.flag_name.clone());
+
+            let mut pkg_map: HashMap<&str, Vec<String>> = HashMap::new();
+            for member in members {
+                pkg_map.entry(&member.package_name).or_default().push(member.flag_name.clone());
+            }
+
+            for (pkg_name, flag_names) in pkg_map {
+                let mut pkg_members = ProtoGroupMappingPackageMembers::new();
+                pkg_members.set_package(pkg_name.to_string());
+                for flag_name in flag_names {
+                    pkg_members.flag_names.push(flag_name);
+                }
+                group_pb.package_members.push(pkg_members);
+            }
+            pb.groups.push(group_pb);
+        }
+        let _ = write_pb_to_file(&pb, group_pb_cache_path);
+
+        Ok(table)
     }
 
     /// Get immutable file mapping of a file.
@@ -1206,6 +1358,7 @@ mod tests {
             &container.flag_map,
             &container.flag_val,
             &container.flag_info,
+            &container.flags_pb,
             &root_dir.tmp_dir.path(),
         )
         .unwrap()
@@ -1217,6 +1370,16 @@ mod tests {
         let root_dir = StorageRootDirMock::new();
         let storage_files = create_mock_storage_files(&container, &root_dir);
 
+        let mut files_to_digest = vec![
+            container.package_map.as_path(),
+            container.flag_map.as_path(),
+            container.flag_val.as_path(),
+            container.flag_info.as_path(),
+        ];
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            files_to_digest.push(container.flags_pb.as_path());
+        }
+
         let expected_record = StorageRecord {
             version: 1,
             container: String::from("mockup"),
@@ -1224,22 +1387,16 @@ mod tests {
             default_flag_map: container.flag_map.clone(),
             default_flag_val: container.flag_val.clone(),
             default_flag_info: container.flag_info.clone(),
+            default_flags_pb: container.flags_pb.clone(),
             persist_package_map: root_dir.maps_dir.join("mockup.package.map"),
             persist_flag_map: root_dir.maps_dir.join("mockup.flag.map"),
             persist_flag_val: root_dir.flags_dir.join("mockup.val"),
             persist_flag_info: root_dir.flags_dir.join("mockup.info"),
+            persist_group_pb: root_dir.maps_dir.join("mockup.group.pb"),
             local_overrides: root_dir.flags_dir.join("mockup_local_overrides.pb"),
             boot_flag_val: root_dir.boot_dir.join("mockup.val"),
             boot_flag_info: root_dir.boot_dir.join("mockup.info"),
-            digest: get_files_digest(
-                &[
-                    container.package_map.as_path(),
-                    container.flag_map.as_path(),
-                    container.flag_val.as_path(),
-                    container.flag_info.as_path(),
-                ][..],
-            )
-            .unwrap(),
+            digest: get_files_digest(&files_to_digest[..]).unwrap(),
         };
 
         let expected_storage_files = StorageFiles {
@@ -1253,6 +1410,7 @@ mod tests {
             persist_flag_info: None,
             mutable_boot_flag_val: None,
             mutable_boot_flag_info: None,
+            group_mapping_table: None,
         };
 
         assert_eq!(storage_files, expected_storage_files);
@@ -1302,6 +1460,7 @@ mod tests {
         pb.set_flag_map(container.flag_map.display().to_string());
         pb.set_flag_val(container.flag_val.display().to_string());
         pb.set_flag_info(container.flag_info.display().to_string());
+        pb.set_flags_pb(container.flags_pb.display().to_string());
         pb.set_digest(String::from("abc"));
 
         let storage_files = StorageFiles::from_pb(&pb, &root_dir.tmp_dir.path()).unwrap();
@@ -1313,10 +1472,12 @@ mod tests {
             default_flag_map: container.flag_map.clone(),
             default_flag_val: container.flag_val.clone(),
             default_flag_info: container.flag_info.clone(),
+            default_flags_pb: container.flags_pb.clone(),
             persist_package_map: root_dir.maps_dir.join("mockup.package.map"),
             persist_flag_map: root_dir.maps_dir.join("mockup.flag.map"),
             persist_flag_val: root_dir.flags_dir.join("mockup.val"),
             persist_flag_info: root_dir.flags_dir.join("mockup.info"),
+            persist_group_pb: root_dir.maps_dir.join("mockup.group.pb"),
             local_overrides: root_dir.flags_dir.join("mockup_local_overrides.pb"),
             boot_flag_val: root_dir.boot_dir.join("mockup.val"),
             boot_flag_info: root_dir.boot_dir.join("mockup.info"),
@@ -1334,6 +1495,7 @@ mod tests {
             persist_flag_info: None,
             mutable_boot_flag_val: None,
             mutable_boot_flag_info: None,
+            group_mapping_table: None,
         };
 
         assert_eq!(storage_files, expected_storage_files);
@@ -1940,5 +2102,154 @@ mod tests {
             has_boot_local_override: true,
         };
         assert_eq!(flags[3], flag);
+    }
+
+    #[test]
+    fn test_extract_group_mappings_from_flags_pb() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let flags_pb_path = tmp_dir.path().join("aconfig_flags.pb");
+
+        let mut parsed_flags = aconfig_protos::ProtoParsedFlags::new();
+        let mut flag1 = aconfig_protos::ProtoParsedFlag::new();
+        flag1.set_package("com.example.package".to_string());
+        flag1.set_name("member_flag".to_string());
+
+        let mut group_info = aconfig_protos::ProtoGroupInfo::new();
+        let mut group_ref = aconfig_protos::ProtoFlagReference::new();
+        group_ref.set_package("com.example.group".to_string());
+        group_ref.set_name("group_flag".to_string());
+        group_info.group = protobuf::MessageField::some(group_ref);
+        group_info.set_is_group_activated(true);
+        flag1.group_info = protobuf::MessageField::some(group_info);
+
+        parsed_flags.parsed_flag.push(flag1);
+        write_pb_to_file(&parsed_flags, &flags_pb_path).unwrap();
+
+        let table = StorageFiles::extract_group_mappings_from_flags_pb(&flags_pb_path).unwrap();
+        let member_key = FlagKey {
+            package_name: "com.example.package".to_string(),
+            flag_name: "member_flag".to_string(),
+        };
+        let group_key = FlagKey {
+            package_name: "com.example.group".to_string(),
+            flag_name: "group_flag".to_string(),
+        };
+        assert_eq!(table.member_to_group.get(&member_key), Some(&group_key));
+    }
+
+    #[test]
+    fn test_get_or_create_group_mapping_cache() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let flags_pb_path = tmp_dir.path().join("aconfig_flags.pb");
+        let group_pb_cache_path = tmp_dir.path().join("mockup.group.pb");
+
+        let mut parsed_flags = aconfig_protos::ProtoParsedFlags::new();
+        let mut flag1 = aconfig_protos::ProtoParsedFlag::new();
+        flag1.set_package("com.example.package".to_string());
+        flag1.set_name("member_flag".to_string());
+
+        let mut group_info = aconfig_protos::ProtoGroupInfo::new();
+        let mut group_ref = aconfig_protos::ProtoFlagReference::new();
+        group_ref.set_package("com.example.group".to_string());
+        group_ref.set_name("group_flag".to_string());
+        group_info.group = protobuf::MessageField::some(group_ref);
+        group_info.set_is_group_activated(true);
+        flag1.group_info = protobuf::MessageField::some(group_info);
+
+        parsed_flags.parsed_flag.push(flag1);
+        write_pb_to_file(&parsed_flags, &flags_pb_path).unwrap();
+
+        let table =
+            StorageFiles::get_or_create_group_mapping_cache(&flags_pb_path, &group_pb_cache_path)
+                .unwrap();
+
+        let member_key = FlagKey {
+            package_name: "com.example.package".to_string(),
+            flag_name: "member_flag".to_string(),
+        };
+        let group_key = FlagKey {
+            package_name: "com.example.group".to_string(),
+            flag_name: "group_flag".to_string(),
+        };
+        assert_eq!(table.member_to_group.get(&member_key), Some(&group_key));
+        assert!(group_pb_cache_path.exists());
+
+        // Verify cache deserialization on subsequent read
+        let cached_table =
+            StorageFiles::get_or_create_group_mapping_cache(&flags_pb_path, &group_pb_cache_path)
+                .unwrap();
+        assert_eq!(cached_table.member_to_group.get(&member_key), Some(&group_key));
+    }
+
+    #[test]
+    fn test_lazy_get_group_mapping_table() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut storage_files = create_mock_storage_files(&container, &root_dir);
+
+        // Initially None before calling get_group_mapping_table
+        assert!(storage_files.group_mapping_table.is_none());
+
+        let table = storage_files.get_group_mapping_table().unwrap();
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            assert!(table.is_some());
+            assert!(storage_files.group_mapping_table.is_some());
+        } else {
+            assert!(table.is_none());
+        }
+    }
+
+    #[test]
+    fn test_create_and_cache_container_group_pb_on_device() {
+        if !aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            return;
+        }
+        let maps_dir = Path::new("/metadata/aconfig/maps");
+        if !maps_dir.exists() {
+            return;
+        }
+
+        // Test system partition
+        let system_flags_pb = Path::new("/system/etc/aconfig_flags.pb");
+        let system_group_pb = Path::new("/metadata/aconfig/maps/system.group.pb");
+        if system_flags_pb.exists() {
+            let table =
+                StorageFiles::get_or_create_group_mapping_cache(system_flags_pb, system_group_pb)
+                    .unwrap();
+            assert!(system_group_pb.exists());
+            let cached_table =
+                StorageFiles::get_or_create_group_mapping_cache(system_flags_pb, system_group_pb)
+                    .unwrap();
+            assert_eq!(table.member_to_group.len(), cached_table.member_to_group.len());
+        }
+
+        // Test all apex and partition containers
+        if let Ok(entries) = std::fs::read_dir(maps_dir) {
+            for entry in entries.flatten() {
+                let file_name = entry.file_name().to_string_lossy().to_string();
+                if let Some(container) = file_name.strip_suffix(".package.map") {
+                    let group_pb = maps_dir.join(format!("{}.group.pb", container));
+                    let possible_flags_pb = vec![
+                        PathBuf::from(format!("/apex/{}/etc/aconfig_flags.pb", container)),
+                        PathBuf::from(format!("/{}/etc/aconfig_flags.pb", container)),
+                    ];
+                    for flags_pb in possible_flags_pb {
+                        if flags_pb.exists() {
+                            let table = StorageFiles::get_or_create_group_mapping_cache(
+                                &flags_pb, &group_pb,
+                            )
+                            .unwrap();
+                            assert!(group_pb.exists());
+                            let cached = StorageFiles::get_or_create_group_mapping_cache(
+                                &flags_pb, &group_pb,
+                            )
+                            .unwrap();
+                            assert_eq!(table.member_to_group.len(), cached.member_to_group.len());
+                            break;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
