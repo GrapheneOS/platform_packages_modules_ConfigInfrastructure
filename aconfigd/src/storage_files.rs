@@ -937,14 +937,18 @@ impl StorageFiles {
             return Ok(false);
         }
 
-        let persist_mtime = *[
+        let mut persist_mtimes = vec![
             get_file_mtime(&self.storage_record.persist_flag_val)?,
             get_file_mtime(&self.storage_record.persist_flag_info)?,
             get_file_mtime(&self.storage_record.local_overrides)?,
-        ]
-        .iter()
-        .max()
-        .unwrap();
+        ];
+        if aconfig_flags_rust::enable_aconfig_flag_grouping()
+            && self.storage_record.persist_group_pb.exists()
+        {
+            persist_mtimes.push(get_file_mtime(&self.storage_record.persist_group_pb)?);
+        }
+
+        let persist_mtime = *persist_mtimes.iter().max().unwrap();
 
         let boot_mtime = std::cmp::min(
             get_file_mtime(&self.storage_record.boot_flag_val)?,
@@ -1105,7 +1109,13 @@ impl StorageFiles {
         remove_file(&self.storage_record.persist_flag_map)?;
         remove_file(&self.storage_record.persist_flag_val)?;
         remove_file(&self.storage_record.persist_flag_info)?;
-        remove_file(&self.storage_record.local_overrides)
+        remove_file(&self.storage_record.local_overrides)?;
+        if aconfig_flags_rust::enable_aconfig_flag_grouping()
+            && self.storage_record.persist_group_pb.exists()
+        {
+            remove_file(&self.storage_record.persist_group_pb)?;
+        }
+        Ok(())
     }
 
     /// get flag snapshot
@@ -1934,6 +1944,14 @@ mod tests {
             &storage_files.storage_record.local_overrides,
         )
         .unwrap();
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            write_pb_to_file::<aconfigd_protos::ProtoGroupMapping>(
+                &aconfigd_protos::ProtoGroupMapping::new(),
+                &storage_files.storage_record.persist_group_pb,
+            )
+            .unwrap();
+            assert!(storage_files.storage_record.persist_group_pb.exists());
+        }
         assert!(storage_files.storage_record.persist_package_map.exists());
         assert!(storage_files.storage_record.persist_flag_map.exists());
         assert!(storage_files.storage_record.persist_flag_val.exists());
@@ -1946,6 +1964,9 @@ mod tests {
         assert!(!storage_files.storage_record.persist_flag_val.exists());
         assert!(!storage_files.storage_record.persist_flag_info.exists());
         assert!(!storage_files.storage_record.local_overrides.exists());
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            assert!(!storage_files.storage_record.persist_group_pb.exists());
+        }
     }
 
     #[test]
