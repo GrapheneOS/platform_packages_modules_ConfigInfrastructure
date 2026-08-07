@@ -304,6 +304,19 @@ impl StorageFilesManager {
             .ok_or(AconfigdError::FailToGetStorageFiles { container: container.to_string() })?;
 
         let context = storage_files.get_package_flag_context(package, flag)?;
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            let flag_key =
+                FlagKey { package_name: package.to_string(), flag_name: flag.to_string() };
+            if let Some(table) = storage_files.get_group_mapping_table()? {
+                if let Some(group_key) = table.member_to_group.get(&flag_key) {
+                    return Err(AconfigdError::CannotOverrideMemberFlag {
+                        flag: format!("{}.{}", package, flag),
+                        group_flag: format!("{}.{}", group_key.package_name, group_key.flag_name),
+                    });
+                }
+            }
+        }
+
         match override_type {
             ProtoFlagOverrideType::SERVER_ON_REBOOT => {
                 storage_files.stage_server_override(&context, value)?;
@@ -313,6 +326,38 @@ impl StorageFilesManager {
             }
             ProtoFlagOverrideType::LOCAL_IMMEDIATE => {
                 storage_files.stage_and_apply_local_override(&context, value)?;
+            }
+        }
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping()
+            && override_type == ProtoFlagOverrideType::LOCAL_IMMEDIATE
+        {
+            let flag_key =
+                FlagKey { package_name: package.to_string(), flag_name: flag.to_string() };
+            if let Some(table) = storage_files.get_group_mapping_table()?.cloned() {
+                if let Some(members) = table.group_to_members.get(&flag_key) {
+                    for member in members {
+                        if let Ok(Some(member_container)) = self.get_container(&member.package_name)
+                        {
+                            if let Some(member_storage) = self.get_storage_files(&member_container)
+                            {
+                                let member_ctx = member_storage.get_package_flag_context(
+                                    &member.package_name,
+                                    &member.flag_name,
+                                )?;
+                                if member_ctx.flag_exists {
+                                    let mut mut_boot_val =
+                                        member_storage.get_mutable_boot_flag_val()?;
+                                    StorageFiles::set_flag_value_to_file(
+                                        &mut mut_boot_val,
+                                        &member_ctx,
+                                        value,
+                                    )?;
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -1440,5 +1485,37 @@ mod tests {
             has_boot_local_override: true,
         };
         assert_eq!(flags[0], flag);
+    }
+
+    #[test]
+    fn test_reject_member_flag_override() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
+        init_storage(&container, &mut manager);
+
+        let storage_files = manager.get_storage_files("mockup").unwrap();
+        let mut group_table = GroupMappingTable::new();
+        let group_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "enabled_ro".to_string(),
+        };
+        let member_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "disabled_ro".to_string(),
+        };
+        group_table.add_mapping(member_key.clone(), group_key.clone());
+        storage_files.group_mapping_table = Some(group_table);
+
+        let res = manager.override_flag_value(
+            "com.android.aconfig.storage.test_1",
+            "disabled_ro",
+            "true",
+            ProtoFlagOverrideType::LOCAL_IMMEDIATE,
+        );
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            assert!(matches!(res, Err(AconfigdError::CannotOverrideMemberFlag { .. })));
+        }
     }
 }

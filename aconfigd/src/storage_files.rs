@@ -506,7 +506,7 @@ impl StorageFiles {
     }
 
     /// Get mutable boot flag value memory mapping.
-    fn get_mutable_boot_flag_val(&mut self) -> Result<&mut MmapMut, AconfigdError> {
+    pub(crate) fn get_mutable_boot_flag_val(&mut self) -> Result<&mut MmapMut, AconfigdError> {
         if self.mutable_boot_flag_val.is_none() {
             // SAFETY: safety is ensured that all writes to the persist file is thru this
             // memory mapping, and there are no concurrent writes
@@ -982,6 +982,43 @@ impl StorageFiles {
             fsync_required,
         )?;
         self.apply_staged_local_overrides()?;
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            if let Some(table) = self.get_group_mapping_table()?.cloned() {
+                self.apply_grouping_overrides(&table)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Apply group flag overrides to member flags in this container
+    pub(crate) fn apply_grouping_overrides(
+        &mut self,
+        group_table: &GroupMappingTable,
+    ) -> Result<(), AconfigdError> {
+        if !aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            return Ok(());
+        }
+        for (member_key, group_key) in group_table.member_to_group.iter() {
+            if self.has_package(&member_key.package_name)? {
+                let member_context =
+                    self.get_package_flag_context(&member_key.package_name, &member_key.flag_name)?;
+                if member_context.flag_exists && self.has_package(&group_key.package_name)? {
+                    let group_context = self
+                        .get_package_flag_context(&group_key.package_name, &group_key.flag_name)?;
+                    if group_context.flag_exists {
+                        let group_value = self.get_boot_flag_value(&group_context)?;
+                        let mut mut_boot_flag_val = self.get_mutable_boot_flag_val()?;
+                        Self::set_flag_value_to_file(
+                            &mut mut_boot_flag_val,
+                            &member_context,
+                            &group_value,
+                        )?;
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
@@ -2271,6 +2308,37 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn test_apply_grouping_overrides() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut storage_files = create_mock_storage_files(&container, &root_dir);
+
+        let mut group_table = GroupMappingTable::new();
+        let group_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "enabled_ro".to_string(),
+        };
+        let member_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "disabled_ro".to_string(),
+        };
+        group_table.add_mapping(member_key.clone(), group_key.clone());
+
+        storage_files.apply_grouping_overrides(&group_table).unwrap();
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            let member_ctx = storage_files
+                .get_package_flag_context(&member_key.package_name, &member_key.flag_name)
+                .unwrap();
+            let member_val = storage_files.get_boot_flag_value(&member_ctx).unwrap();
+            let group_ctx = storage_files
+                .get_package_flag_context(&group_key.package_name, &group_key.flag_name)
+                .unwrap();
+            let group_val = storage_files.get_boot_flag_value(&group_ctx).unwrap();
+            assert_eq!(member_val, group_val);
         }
     }
 }
