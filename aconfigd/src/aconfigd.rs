@@ -1747,4 +1747,63 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn test_reject_local_override_for_member_flag() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        add_mockup_container_storage(&container, &mut aconfigd);
+        let storage_files = aconfigd.storage_manager.get_storage_files("mockup").unwrap();
+
+        let mut group_table = GroupMappingTable::default();
+        let member_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "disabled_ro".to_string(),
+        };
+        let group_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "disabled_ro".to_string(),
+        };
+        group_table.add_mapping(member_key, group_key);
+        storage_files.group_mapping_table = Some(group_table);
+
+        let (mut client, mut server) = std::os::unix::net::UnixStream::pair().unwrap();
+
+        let mut requests = ProtoStorageRequestMessages::new();
+        let mut req = ProtoStorageRequestMessage::new();
+        let actual_request = req.mut_flag_override_message();
+        actual_request.set_package_name("com.android.aconfig.storage.test_1".to_string());
+        actual_request.set_flag_name("disabled_ro".to_string());
+        actual_request.set_flag_value("true".to_string());
+        actual_request.set_override_type(ProtoFlagOverrideType::LOCAL_IMMEDIATE);
+        requests.msgs.push(req);
+
+        let bytes = protobuf::Message::write_to_bytes(&requests).unwrap();
+        let len_bytes = (bytes.len() as u32).to_be_bytes();
+        client.write_all(&len_bytes).unwrap();
+        client.write_all(&bytes).unwrap();
+
+        aconfigd.handle_socket_request_from_stream(&mut server).unwrap();
+
+        let mut resp_len_buf = [0u8; 4];
+        client.read_exact(&mut resp_len_buf).unwrap();
+        let resp_len = u32::from_be_bytes(resp_len_buf) as usize;
+        let mut resp_buf = vec![0u8; resp_len];
+        client.read_exact(&mut resp_buf).unwrap();
+
+        let responses: ProtoStorageReturnMessages =
+            protobuf::Message::parse_from_bytes(&resp_buf).unwrap();
+        assert_eq!(responses.msgs.len(), 1);
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            assert!(responses.msgs[0].has_error_message());
+            let err_msg = responses.msgs[0].error_message();
+            assert!(
+                err_msg.contains("cannot override flag")
+                    || err_msg.contains("grouped by group flag")
+                    || err_msg.contains("CannotOverrideMemberFlag")
+            );
+        }
+    }
 }
