@@ -32,6 +32,7 @@
 mod auto_generated {
     pub use aconfigd_rust_proto::aconfigd::BootLoopMetadata as ProtoBootLoopMetadata;
     pub use aconfigd_rust_proto::aconfigd::FlagOverride as ProtoFlagOverride;
+    pub use aconfigd_rust_proto::aconfigd::GroupMapping as ProtoGroupMapping;
     pub use aconfigd_rust_proto::aconfigd::LocalFlagOverrides as ProtoLocalFlagOverrides;
     pub use aconfigd_rust_proto::aconfigd::PersistStorageRecord as ProtoPersistStorageRecord;
     pub use aconfigd_rust_proto::aconfigd::PersistStorageRecords as ProtoPersistStorageRecords;
@@ -39,6 +40,8 @@ mod auto_generated {
     pub use aconfigd_rust_proto::aconfigd::StorageRequestMessages as ProtoStorageRequestMessages;
     pub use aconfigd_rust_proto::aconfigd::StorageReturnMessage as ProtoStorageReturnMessage;
     pub use aconfigd_rust_proto::aconfigd::StorageReturnMessages as ProtoStorageReturnMessages;
+    pub use aconfigd_rust_proto::aconfigd::group_mapping::Group as ProtoGroupMappingGroup;
+    pub use aconfigd_rust_proto::aconfigd::group_mapping::PackageMembers as ProtoGroupMappingPackageMembers;
     pub use aconfigd_rust_proto::aconfigd::storage_request_message::FlagOverrideMessage as ProtoFlagOverrideMessage;
     pub use aconfigd_rust_proto::aconfigd::storage_request_message::FlagOverrideType as ProtoFlagOverrideType;
     pub use aconfigd_rust_proto::aconfigd::storage_request_message::FlagQueryMessage as ProtoFlagQueryMessage;

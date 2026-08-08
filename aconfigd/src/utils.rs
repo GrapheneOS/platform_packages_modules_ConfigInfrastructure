@@ -225,7 +225,7 @@ pub(crate) fn write_pb_to_file<T: protobuf::Message>(
 pub(crate) fn get_files_digest(paths: &[&Path]) -> Result<String, AconfigdError> {
     let mut hasher = Hasher::new(MessageDigest::sha256())
         .map_err(|errmsg| AconfigdError::FailToGetHasherForDigest { errmsg })?;
-    let mut buffer = [0; 1024];
+    let mut buffer = [0u8; 64 * 1024];
     for path in paths {
         let mut f = File::open(path).map_err(|errmsg| AconfigdError::FailToOpenFile {
             file: path.display().to_string(),

@@ -21,6 +21,8 @@ rust_defaults {
     edition: "2021",
     lints: "none",
     rustlibs: [
+        "libaconfig_flags_rust",
+        "libaconfig_protos",
         "libaconfig_storage_file",
         "libaconfig_storage_read_api",
         "libaconfig_storage_write_api",

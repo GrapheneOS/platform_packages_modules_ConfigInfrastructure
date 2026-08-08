@@ -26,7 +26,25 @@ message PersistStorageRecord {
   optional string flag_val = 5;
   optional string digest = 6;
   optional string flag_info = 7;
+  optional string flags_pb = 8;
 }
+
+message GroupMapping {
+  message PackageMembers {
+    optional string package = 1;
+    repeated string flag_names = 2;
+  }
+
+  message Group {
+    optional string group_package = 1;
+    optional string group_flag = 2;
+    repeated PackageMembers package_members = 3;
+  }
+
+  repeated Group groups = 1;
+}
+
+
 
 message PersistStorageRecords {
   repeated PersistStorageRecord records = 1;
@@ -59,6 +77,7 @@ message StorageRequestMessage {
     optional string flag_map = 3;
     optional string flag_value = 4;
     optional string flag_info = 5;
+    optional string flags_pb = 6;
   }
 
   enum FlagOverrideType {

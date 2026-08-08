@@ -146,6 +146,9 @@ pub enum AconfigdError {
     #[error("cannot find container for package {}", .package)]
     FailToFindContainer { package: String },
 
+    #[error("cannot override flag {}: it is grouped by group flag {}", .flag, .group_flag)]
+    CannotOverrideMemberFlag { flag: String, group_flag: String },
+
     #[error("invalid socket request: {}", .errmsg)]
     InvalidSocketRequest { errmsg: String },
 

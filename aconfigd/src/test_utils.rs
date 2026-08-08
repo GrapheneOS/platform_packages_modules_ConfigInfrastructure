@@ -26,6 +26,7 @@ pub(crate) struct ContainerMock {
     pub flag_map: PathBuf,
     pub flag_val: PathBuf,
     pub flag_info: PathBuf,
+    pub flags_pb: PathBuf,
 }
 
 /// Implementation for container mockup
@@ -36,11 +37,21 @@ impl ContainerMock {
         let flag_map = tmp_dir.path().join("flag.map");
         let flag_val = tmp_dir.path().join("flag.val");
         let flag_info = tmp_dir.path().join("flag.info");
+        let flags_pb = tmp_dir.path().join("aconfig_flags.pb");
         std::fs::copy("./tests/data/package.map", &package_map).unwrap();
         std::fs::copy("./tests/data/flag.map", &flag_map).unwrap();
         std::fs::copy("./tests/data/flag.val", &flag_val).unwrap();
         std::fs::copy("./tests/data/flag.info", &flag_info).unwrap();
-        Self { tmp_dir, name: String::from("mockup"), package_map, flag_map, flag_val, flag_info }
+        std::fs::write(&flags_pb, b"").unwrap();
+        Self {
+            tmp_dir,
+            name: String::from("mockup"),
+            package_map,
+            flag_map,
+            flag_val,
+            flag_info,
+            flags_pb,
+        }
     }
 }
 
