@@ -914,6 +914,32 @@ impl StorageFiles {
         Self::set_flag_value_to_file(&mut mut_boot_flag_val, &context, value)?;
         let mut mut_boot_flag_info = self.get_mutable_boot_flag_info()?;
         Self::set_flag_has_local_override_to_file(&mut mut_boot_flag_info, &context, true)?;
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            let flag_key =
+                FlagKey { package_name: context.package.clone(), flag_name: context.flag.clone() };
+            if let Some(table) = self.get_group_mapping_table()?.cloned() {
+                if let Some(members) = table.group_to_members.get(&flag_key) {
+                    for member in members {
+                        if self.has_package(&member.package_name)? {
+                            let member_context = self.get_package_flag_context(
+                                &member.package_name,
+                                &member.flag_name,
+                            )?;
+                            if member_context.flag_exists {
+                                let mut mut_boot_flag_val = self.get_mutable_boot_flag_val()?;
+                                Self::set_flag_value_to_file(
+                                    &mut mut_boot_flag_val,
+                                    &member_context,
+                                    value,
+                                )?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Ok(())
     }
 
@@ -1842,6 +1868,39 @@ mod tests {
         assert_eq!(&storage_files.get_boot_flag_value(&context).unwrap(), "false");
         let attribute = storage_files.get_flag_attribute(&context).unwrap();
         assert!(attribute & (FlagInfoBit::HasLocalOverride as u8) != 0);
+    }
+
+    #[test]
+    fn test_stage_and_apply_local_override_for_group_flag() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut storage_files = create_mock_storage_files(&container, &root_dir);
+
+        let group_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "enabled_rw".to_string(),
+        };
+        let member_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_2".to_string(),
+            flag_name: "disabled_rw".to_string(),
+        };
+
+        let mut group_table = GroupMappingTable::default();
+        group_table.add_mapping(member_key.clone(), group_key.clone());
+        storage_files.group_mapping_table = Some(group_table);
+
+        let group_context = storage_files
+            .get_package_flag_context(&group_key.package_name, &group_key.flag_name)
+            .unwrap();
+        let member_context = storage_files
+            .get_package_flag_context(&member_key.package_name, &member_key.flag_name)
+            .unwrap();
+
+        storage_files.stage_and_apply_local_override(&group_context, "false").unwrap();
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            assert_eq!(&storage_files.get_boot_flag_value(&member_context).unwrap(), "false");
+        }
     }
 
     #[test]
