@@ -166,6 +166,15 @@ fn send_list_flags_command(socket: AconfigdSocket) -> Result<Vec<ProtoFlagQueryR
     }
 }
 
+fn check_response_for_error(response: &ProtoStorageReturnMessages) -> Result<()> {
+    for msg in &response.msgs {
+        if let Some(ProtoStorageReturnMessageMsg::ErrorMessage(err)) = &msg.msg {
+            return Err(anyhow!("aconfigd error: {err}"));
+        }
+    }
+    Ok(())
+}
+
 fn send_override_command(
     socket: AconfigdSocket,
     package_name: &str,
@@ -195,7 +204,8 @@ fn send_override_command(
         special_fields: SpecialFields::new(),
     };
 
-    write_socket_messages(socket, messages)?;
+    let response = write_socket_messages(socket, messages)?;
+    check_response_for_error(&response)?;
     Ok(())
 }
 
@@ -334,6 +344,13 @@ impl FlagSource for AconfigStorageSource {
             if let Err(ref err) = mainline_res {
                 log::warn!("failed to unset flag on mainline socket: {err}");
             }
+        }
+
+        if let Ok(ref res) = system_res {
+            check_response_for_error(res)?;
+        }
+        if let Ok(ref res) = mainline_res {
+            check_response_for_error(res)?;
         }
 
         Ok(())

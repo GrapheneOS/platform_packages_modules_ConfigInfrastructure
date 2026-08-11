@@ -270,6 +270,16 @@ fn set_flag<A: FlagSource, B: FlagSource>(
     immediate: bool,
     provider: &FlagSourcesProvider<A, B>,
 ) -> Result<()> {
+    if flag.has_grouped_by() && !flag.grouped_by().is_empty() {
+        let parent_group = flag.grouped_by();
+        bail!(
+            "cannot locally override flag '{}' because it is grouped by '{}'.\n\nTo change this flag, override the group flag instead:\n    aflags enable {}",
+            flag_qualified_name(flag),
+            parent_group,
+            parent_group
+        );
+    }
+
     ensure!(
         flag.permission() == FlagPermission::FLAG_PERMISSION_READ_WRITE,
         format!(
@@ -300,6 +310,16 @@ fn unset<A: FlagSource, B: FlagSource>(
     immediate: bool,
     provider: &FlagSourcesProvider<A, B>,
 ) -> Result<()> {
+    if flag.has_grouped_by() && !flag.grouped_by().is_empty() {
+        let parent_group = flag.grouped_by();
+        bail!(
+            "cannot locally override flag '{}' because it is grouped by '{}'.\n\nTo change this flag, override the group flag instead:\n    aflags enable {}",
+            flag_qualified_name(flag),
+            parent_group,
+            parent_group
+        );
+    }
+
     provider.aconfigd_source.unset_flag(flag.namespace(), &flag_qualified_name(flag), immediate)?;
     if flag.storage_backend() == FlagStorageBackend::FLAG_STORAGE_BACKEND_DEVICE_CONFIG {
         provider.device_config_source.unset_flag(
@@ -888,5 +908,39 @@ mod tests {
         assert_eq!(parsed_list.flags[0].value(), VALUE_DISABLED);
         assert!(parsed_list.flags[0].is_group_flag());
         assert_eq!(parsed_list.flags[0].grouped_by(), "package.parent_group");
+    }
+
+    #[test]
+    fn test_member_flag_override_rejection() {
+        let mut member_flag = Flag::new();
+        member_flag.set_namespace("namespace".to_string());
+        member_flag.set_name("member".to_string());
+        member_flag.set_package("package".to_string());
+        member_flag.set_permission(FlagPermission::FLAG_PERMISSION_READ_WRITE);
+        member_flag.set_grouped_by("package.group_flag".to_string());
+
+        struct MockSource;
+        impl FlagSource for MockSource {
+            fn list_flags(&self) -> Result<Vec<Flag>> {
+                Ok(vec![])
+            }
+            fn override_flag(&self, _ns: &str, _name: &str, _val: &str, _imm: bool) -> Result<()> {
+                Ok(())
+            }
+            fn unset_flag(&self, _ns: &str, _name: &str, _imm: bool) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        let provider =
+            FlagSourcesProvider { aconfigd_source: MockSource, device_config_source: MockSource };
+
+        let set_res = set_flag(&member_flag, "true", false, &provider);
+        assert!(set_res.is_err());
+        assert!(set_res.unwrap_err().to_string().contains("cannot locally override flag"));
+
+        let unset_res = unset(&member_flag, false, &provider);
+        assert!(unset_res.is_err());
+        assert!(unset_res.unwrap_err().to_string().contains("cannot locally override flag"));
     }
 }
