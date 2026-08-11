@@ -873,6 +873,8 @@ mod tests {
         flag.set_value_picked_from(ValuePickedFrom::VALUE_PICKED_FROM_DEFAULT);
         flag.set_container("system".to_string());
         flag.set_storage_backend(FlagStorageBackend::FLAG_STORAGE_BACKEND_ACONFIGD);
+        flag.set_is_group_flag(true);
+        flag.set_grouped_by("package.parent_group".to_string());
 
         let mut flag_list = ProtoFlagList::new();
         flag_list.flags.push(flag.clone());
@@ -884,5 +886,7 @@ mod tests {
         assert_eq!(parsed_list.flags[0].name(), flag.name());
         assert_eq!(parsed_list.flags[0].package(), flag.package());
         assert_eq!(parsed_list.flags[0].value(), VALUE_DISABLED);
+        assert!(parsed_list.flags[0].is_group_flag());
+        assert_eq!(parsed_list.flags[0].grouped_by(), "package.parent_group");
     }
 }

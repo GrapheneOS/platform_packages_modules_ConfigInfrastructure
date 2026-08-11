@@ -43,7 +43,9 @@ fn convert(msg: ProtoFlagQueryReturnMessage, containers: &HashMap<String, String
             .ok_or(anyhow!("no boot flag value for {:?}", msg.flag_name))?,
     );
 
-    let value_picked_from = if msg.has_boot_local_override.unwrap_or(false) {
+    let value_picked_from = if msg.has_group_override.unwrap_or(false) {
+        ValuePickedFrom::VALUE_PICKED_FROM_GROUP
+    } else if msg.has_boot_local_override.unwrap_or(false) {
         ValuePickedFrom::VALUE_PICKED_FROM_LOCAL
     } else if msg.boot_flag_value == msg.default_flag_value {
         ValuePickedFrom::VALUE_PICKED_FROM_DEFAULT
@@ -104,6 +106,12 @@ fn convert(msg: ProtoFlagQueryReturnMessage, containers: &HashMap<String, String
     // TODO: remove once DeviceConfig is not in the CLI.
     f.set_namespace("-".to_string());
     f.set_storage_backend(FlagStorageBackend::FLAG_STORAGE_BACKEND_UNSPECIFIED);
+    f.set_is_group_flag(msg.is_group_flag.unwrap_or(false));
+    if let Some(ref gb) = msg.grouped_by {
+        if !gb.is_empty() {
+            f.set_grouped_by(gb.clone());
+        }
+    }
     Ok(f)
 }
 

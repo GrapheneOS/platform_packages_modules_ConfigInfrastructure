@@ -1,6 +1,7 @@
 use crate::{flag_value_from_str, VALUE_DISABLED, VALUE_ENABLED};
 use crate::{Flag, FlagPermission, FlagStorageBackend, FlagType, ValuePickedFrom};
 use aconfig_protos::ProtoFlagPermission as ProtoPermission;
+use aconfig_protos::ProtoFlagPurpose;
 use aconfig_protos::ProtoFlagState as ProtoState;
 use aconfig_protos::ProtoFlagStorageBackend;
 use aconfig_protos::ProtoFlagType as ProtoType;
@@ -57,6 +58,13 @@ fn convert_parsed_flag(path: &Path, flag: &ProtoParsedFlag) -> Flag {
         }
     };
 
+    let is_group_flag = flag.metadata.purpose() == ProtoFlagPurpose::PURPOSE_FLAG_GROUP;
+    let grouped_by = flag
+        .group_info
+        .as_ref()
+        .and_then(|gi| gi.group.as_ref())
+        .map(|gr| format!("{}.{}", gr.package(), gr.name()));
+
     let mut f = Flag::new();
     f.set_namespace(namespace);
     f.set_package(package);
@@ -67,6 +75,10 @@ fn convert_parsed_flag(path: &Path, flag: &ProtoParsedFlag) -> Flag {
     f.set_value_picked_from(ValuePickedFrom::VALUE_PICKED_FROM_DEFAULT);
     f.set_storage_backend(storage_backend);
     f.set_type(flag_type);
+    f.set_is_group_flag(is_group_flag);
+    if let Some(target) = grouped_by {
+        f.set_grouped_by(target);
+    }
     f
 }
 
