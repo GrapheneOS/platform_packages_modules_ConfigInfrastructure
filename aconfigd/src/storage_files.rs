@@ -139,7 +139,7 @@ pub(crate) struct PackageFlagContext {
 }
 
 // Flag snapshot in storage
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 pub(crate) struct FlagSnapshot {
     pub container: String,
     pub package: String,
@@ -148,10 +148,13 @@ pub(crate) struct FlagSnapshot {
     pub local_value: String,
     pub boot_value: String,
     pub default_value: String,
-    pub is_readwrite: bool,
-    pub has_server_override: bool,
-    pub has_local_override: bool,
-    pub has_boot_local_override: bool,
+    pub is_readwrite: Option<bool>,
+    pub has_server_override: Option<bool>,
+    pub has_local_override: Option<bool>,
+    pub has_boot_local_override: Option<bool>,
+    pub has_group_override: Option<bool>,
+    pub grouped_by: Option<FlagKey>,
+    pub is_group_flag: Option<bool>,
 }
 
 impl StorageFiles {
@@ -911,6 +914,32 @@ impl StorageFiles {
         Self::set_flag_value_to_file(&mut mut_boot_flag_val, &context, value)?;
         let mut mut_boot_flag_info = self.get_mutable_boot_flag_info()?;
         Self::set_flag_has_local_override_to_file(&mut mut_boot_flag_info, &context, true)?;
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            let flag_key =
+                FlagKey { package_name: context.package.clone(), flag_name: context.flag.clone() };
+            if let Some(table) = self.get_group_mapping_table()?.cloned() {
+                if let Some(members) = table.group_to_members.get(&flag_key) {
+                    for member in members {
+                        if self.has_package(&member.package_name)? {
+                            let member_context = self.get_package_flag_context(
+                                &member.package_name,
+                                &member.flag_name,
+                            )?;
+                            if member_context.flag_exists {
+                                let mut mut_boot_flag_val = self.get_mutable_boot_flag_val()?;
+                                Self::set_flag_value_to_file(
+                                    &mut mut_boot_flag_val,
+                                    &member_context,
+                                    value,
+                                )?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Ok(())
     }
 
@@ -1172,6 +1201,23 @@ impl StorageFiles {
         let boot_value = self.get_boot_flag_value(&context)?;
         let default_value = self.get_default_flag_value(&context)?;
 
+        let (grouped_by, has_group_override, is_group_flag) =
+            if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+                if let Some(table) = &self.group_mapping_table {
+                    let key =
+                        FlagKey { package_name: package.to_string(), flag_name: flag.to_string() };
+                    let is_group = table.group_to_members.contains_key(&key);
+                    let grouped_by = table.member_to_group.get(&key).cloned();
+                    let has_group_override =
+                        if grouped_by.is_some() { Some(true) } else { Some(false) };
+                    (grouped_by, has_group_override, Some(is_group))
+                } else {
+                    (None, None, None)
+                }
+            } else {
+                (None, None, None)
+            };
+
         Ok(Some(FlagSnapshot {
             container: self.storage_record.container.clone(),
             package: package.to_string(),
@@ -1180,10 +1226,13 @@ impl StorageFiles {
             local_value,
             boot_value,
             default_value,
-            is_readwrite: attribute & FlagInfoBit::IsReadWrite as u8 != 0,
-            has_server_override: attribute & FlagInfoBit::HasServerOverride as u8 != 0,
-            has_local_override: attribute & FlagInfoBit::HasLocalOverride as u8 != 0,
-            has_boot_local_override: false, // This is unsupported for get_flag_snapshot.
+            is_readwrite: Some(attribute & FlagInfoBit::IsReadWrite as u8 != 0),
+            has_server_override: Some(attribute & FlagInfoBit::HasServerOverride as u8 != 0),
+            has_local_override: Some(attribute & FlagInfoBit::HasLocalOverride as u8 != 0),
+            has_boot_local_override: None, // This is unsupported for get_flag_snapshot.
+            has_group_override,
+            grouped_by,
+            is_group_flag,
         }))
     }
 
@@ -1217,10 +1266,13 @@ impl StorageFiles {
             local_value: String::new(),
             boot_value: String::new(),
             default_value: String::new(),
-            is_readwrite: f.is_readwrite,
-            has_server_override: f.has_server_override,
-            has_local_override: f.has_local_override,
-            has_boot_local_override: false, // Placeholder; this is mutated and set below.
+            is_readwrite: Some(f.is_readwrite),
+            has_server_override: Some(f.has_server_override),
+            has_local_override: Some(f.has_local_override),
+            has_boot_local_override: None, // Placeholder; this is mutated and set below.
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         })
         .collect();
 
@@ -1252,7 +1304,7 @@ impl StorageFiles {
                     &f.flag_name,
                 )))?;
             snapshots[*index].boot_value = f.flag_value.clone();
-            snapshots[*index].has_boot_local_override = f.has_local_override;
+            snapshots[*index].has_boot_local_override = Some(f.has_local_override);
         }
 
         let flags: Vec<_> = list_flags(
@@ -1289,6 +1341,25 @@ impl StorageFiles {
             }
         }
 
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            if let Some(table) = &self.group_mapping_table {
+                for snapshot in snapshots.iter_mut() {
+                    let key = FlagKey {
+                        package_name: snapshot.package.clone(),
+                        flag_name: snapshot.flag.clone(),
+                    };
+                    snapshot.is_group_flag = Some(table.group_to_members.contains_key(&key));
+                    if let Some(group) = table.member_to_group.get(&key) {
+                        snapshot.grouped_by = Some(group.clone());
+                        snapshot.has_group_override = Some(true);
+                    } else {
+                        snapshot.grouped_by = None;
+                        snapshot.has_group_override = Some(false);
+                    }
+                }
+            }
+        }
+
         Ok(snapshots)
     }
 
@@ -1314,10 +1385,13 @@ impl StorageFiles {
             local_value: String::new(),
             boot_value: String::new(),
             default_value: String::new(),
-            is_readwrite: f.is_readwrite,
-            has_server_override: f.has_server_override,
-            has_local_override: f.has_local_override,
-            has_boot_local_override: false, // Placeholder value; this is mutated and set below.
+            is_readwrite: Some(f.is_readwrite),
+            has_server_override: Some(f.has_server_override),
+            has_local_override: Some(f.has_local_override),
+            has_boot_local_override: None, // Placeholder value; this is mutated and set below.
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         })
         .collect();
 
@@ -1348,7 +1422,7 @@ impl StorageFiles {
                     &f.flag_name,
                 )))?;
             snapshots[*index].boot_value = f.flag_value.clone();
-            snapshots[*index].has_boot_local_override = f.has_local_override;
+            snapshots[*index].has_boot_local_override = Some(f.has_local_override);
         }
 
         let flags: Vec<_> = list_flags(
@@ -1381,6 +1455,25 @@ impl StorageFiles {
             let full_flag_name = entry.package_name().to_string() + "/" + entry.flag_name();
             if let Some(index) = flag_index.get(&full_flag_name) {
                 snapshots[*index].local_value = entry.flag_value().to_string();
+            }
+        }
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            if let Some(table) = &self.group_mapping_table {
+                for snapshot in snapshots.iter_mut() {
+                    let key = FlagKey {
+                        package_name: snapshot.package.clone(),
+                        flag_name: snapshot.flag.clone(),
+                    };
+                    snapshot.is_group_flag = Some(table.group_to_members.contains_key(&key));
+                    if let Some(group) = table.member_to_group.get(&key) {
+                        snapshot.grouped_by = Some(group.clone());
+                        snapshot.has_group_override = Some(true);
+                    } else {
+                        snapshot.grouped_by = None;
+                        snapshot.has_group_override = Some(false);
+                    }
+                }
             }
         }
 
@@ -1778,6 +1871,39 @@ mod tests {
     }
 
     #[test]
+    fn test_stage_and_apply_local_override_for_group_flag() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut storage_files = create_mock_storage_files(&container, &root_dir);
+
+        let group_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "enabled_rw".to_string(),
+        };
+        let member_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_2".to_string(),
+            flag_name: "disabled_rw".to_string(),
+        };
+
+        let mut group_table = GroupMappingTable::default();
+        group_table.add_mapping(member_key.clone(), group_key.clone());
+        storage_files.group_mapping_table = Some(group_table);
+
+        let group_context = storage_files
+            .get_package_flag_context(&group_key.package_name, &group_key.flag_name)
+            .unwrap();
+        let member_context = storage_files
+            .get_package_flag_context(&member_key.package_name, &member_key.flag_name)
+            .unwrap();
+
+        storage_files.stage_and_apply_local_override(&group_context, "false").unwrap();
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            assert_eq!(&storage_files.get_boot_flag_value(&member_context).unwrap(), "false");
+        }
+    }
+
+    #[test]
     fn test_apply_all_staged_overrides() {
         let container = ContainerMock::new();
         let root_dir = StorageRootDirMock::new();
@@ -2036,10 +2162,13 @@ mod tests {
             local_value: String::from("true"),
             boot_value: String::from("true"),
             default_value: String::from("false"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: true,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(true),
+            has_boot_local_override: None,
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
 
         assert_eq!(flag, Some(expected_flag));
@@ -2073,10 +2202,13 @@ mod tests {
             local_value: String::from("true"),
             boot_value: String::from("true"),
             default_value: String::from("false"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: true,
-            has_boot_local_override: true,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(true),
+            has_boot_local_override: Some(true),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[0], flag);
 
@@ -2088,10 +2220,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("true"),
             default_value: String::from("true"),
-            is_readwrite: false,
-            has_server_override: false,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(false),
+            has_server_override: Some(false),
+            has_local_override: Some(false),
+            has_boot_local_override: Some(false),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[1], flag);
 
@@ -2103,10 +2238,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("false"),
             default_value: String::from("true"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(false),
+            has_boot_local_override: Some(false),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[2], flag);
     }
@@ -2139,10 +2277,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("false"),
             default_value: String::from("true"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(false),
+            has_boot_local_override: Some(false),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[2], flag);
 
@@ -2154,10 +2295,13 @@ mod tests {
             local_value: String::from("true"),
             boot_value: String::from("true"),
             default_value: String::from("false"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: true,
-            has_boot_local_override: true,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(true),
+            has_boot_local_override: Some(true),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[3], flag);
     }

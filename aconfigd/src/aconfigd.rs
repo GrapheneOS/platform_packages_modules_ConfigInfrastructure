@@ -439,9 +439,27 @@ impl Aconfigd {
                 result.set_local_flag_value(snapshot.local_value);
                 result.set_boot_flag_value(snapshot.boot_value);
                 result.set_default_flag_value(snapshot.default_value);
-                result.set_is_readwrite(snapshot.is_readwrite);
-                result.set_has_server_override(snapshot.has_server_override);
-                result.set_has_local_override(snapshot.has_local_override);
+                if let Some(is_rw) = snapshot.is_readwrite {
+                    result.set_is_readwrite(is_rw);
+                }
+                if let Some(has_server) = snapshot.has_server_override {
+                    result.set_has_server_override(has_server);
+                }
+                if let Some(has_local) = snapshot.has_local_override {
+                    result.set_has_local_override(has_local);
+                }
+                if let Some(has_boot_local) = snapshot.has_boot_local_override {
+                    result.set_has_boot_local_override(has_boot_local);
+                }
+                if let Some(group) = snapshot.grouped_by {
+                    result.set_grouped_by(format!("{}.{}", group.package_name, group.flag_name));
+                }
+                if let Some(is_group) = snapshot.is_group_flag {
+                    result.set_is_group_flag(is_group);
+                }
+                if let Some(has_group) = snapshot.has_group_override {
+                    result.set_has_group_override(has_group);
+                }
                 Ok(return_pb)
             }
             None => Err(AconfigdError::FlagDoesNotExist {
@@ -507,10 +525,27 @@ impl Aconfigd {
                 snapshot.set_local_flag_value(f.local_value);
                 snapshot.set_boot_flag_value(f.boot_value);
                 snapshot.set_default_flag_value(f.default_value);
-                snapshot.set_is_readwrite(f.is_readwrite);
-                snapshot.set_has_server_override(f.has_server_override);
-                snapshot.set_has_local_override(f.has_local_override);
-                snapshot.set_has_boot_local_override(f.has_boot_local_override);
+                if let Some(is_rw) = f.is_readwrite {
+                    snapshot.set_is_readwrite(is_rw);
+                }
+                if let Some(has_server) = f.has_server_override {
+                    snapshot.set_has_server_override(has_server);
+                }
+                if let Some(has_local) = f.has_local_override {
+                    snapshot.set_has_local_override(has_local);
+                }
+                if let Some(has_boot_local) = f.has_boot_local_override {
+                    snapshot.set_has_boot_local_override(has_boot_local);
+                }
+                if let Some(group) = f.grouped_by {
+                    snapshot.set_grouped_by(format!("{}.{}", group.package_name, group.flag_name));
+                }
+                if let Some(is_group) = f.is_group_flag {
+                    snapshot.set_is_group_flag(is_group);
+                }
+                if let Some(has_group) = f.has_group_override {
+                    snapshot.set_has_group_override(has_group);
+                }
                 snapshot
             })
             .collect();
@@ -645,6 +680,7 @@ impl Aconfigd {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage_files::{FlagKey, GroupMappingTable};
     use crate::test_utils::{ContainerMock, StorageRootDirMock, has_same_content};
     use crate::utils::{get_files_digest, read_pb_from_file, write_pb_to_file};
     use aconfigd_protos::{
@@ -1619,5 +1655,155 @@ mod tests {
             metadata.build_fingerprint(),
             "google/cheetah/cheetah:13/TD1A.220804.032/8933342:userdebug/dev-keys"
         );
+    }
+
+    #[test]
+    fn test_flag_query_with_grouping_metadata() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        add_mockup_container_storage(&container, &mut aconfigd);
+        aconfigd.storage_manager.apply_all_staged_overrides("mockup", false).unwrap();
+
+        let storage_files = aconfigd.storage_manager.get_storage_files("mockup").unwrap();
+        let mut group_table = GroupMappingTable::new();
+        let group_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "enabled_ro".to_string(),
+        };
+        let member_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "disabled_ro".to_string(),
+        };
+        group_table.add_mapping(member_key, group_key);
+        storage_files.group_mapping_table = Some(group_table);
+
+        let group_flag =
+            get_flag_snapshot(&mut aconfigd, "com.android.aconfig.storage.test_1", "enabled_ro");
+        assert_eq!(group_flag.is_group_flag(), true);
+        assert_eq!(group_flag.grouped_by(), "");
+
+        let member_flag =
+            get_flag_snapshot(&mut aconfigd, "com.android.aconfig.storage.test_1", "disabled_ro");
+        assert_eq!(member_flag.is_group_flag(), false);
+        assert_eq!(member_flag.grouped_by(), "com.android.aconfig.storage.test_1/enabled_ro");
+    }
+
+    #[test]
+    fn test_handle_socket_stream_reject_member_override() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        add_mockup_container_storage(&container, &mut aconfigd);
+
+        let storage_files = aconfigd.storage_manager.get_storage_files("mockup").unwrap();
+        let mut group_table = GroupMappingTable::new();
+        let group_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "enabled_ro".to_string(),
+        };
+        let member_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "disabled_ro".to_string(),
+        };
+        group_table.add_mapping(member_key, group_key);
+        storage_files.group_mapping_table = Some(group_table);
+
+        let (mut client, mut server) = std::os::unix::net::UnixStream::pair().unwrap();
+
+        let mut requests = ProtoStorageRequestMessages::new();
+        let mut req = ProtoStorageRequestMessage::new();
+        let actual_request = req.mut_flag_override_message();
+        actual_request.set_package_name("com.android.aconfig.storage.test_1".to_string());
+        actual_request.set_flag_name("disabled_ro".to_string());
+        actual_request.set_flag_value("true".to_string());
+        actual_request.set_override_type(ProtoFlagOverrideType::LOCAL_IMMEDIATE);
+        requests.msgs.push(req);
+
+        let bytes = protobuf::Message::write_to_bytes(&requests).unwrap();
+        let len_bytes = (bytes.len() as u32).to_be_bytes();
+        client.write_all(&len_bytes).unwrap();
+        client.write_all(&bytes).unwrap();
+
+        aconfigd.handle_socket_request_from_stream(&mut server).unwrap();
+
+        let mut resp_len_buf = [0u8; 4];
+        client.read_exact(&mut resp_len_buf).unwrap();
+        let resp_len = u32::from_be_bytes(resp_len_buf) as usize;
+        let mut resp_buf = vec![0u8; resp_len];
+        client.read_exact(&mut resp_buf).unwrap();
+
+        let responses: ProtoStorageReturnMessages =
+            protobuf::Message::parse_from_bytes(&resp_buf).unwrap();
+        assert_eq!(responses.msgs.len(), 1);
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            assert!(responses.msgs[0].has_error_message());
+            let err_msg = responses.msgs[0].error_message();
+            assert!(
+                err_msg.contains("cannot override flag")
+                    || err_msg.contains("grouped by group flag")
+                    || err_msg.contains("CannotOverrideMemberFlag")
+            );
+        }
+    }
+
+    #[test]
+    fn test_reject_local_override_for_member_flag() {
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut aconfigd = create_mock_aconfigd(&root_dir);
+        add_mockup_container_storage(&container, &mut aconfigd);
+        let storage_files = aconfigd.storage_manager.get_storage_files("mockup").unwrap();
+
+        let mut group_table = GroupMappingTable::default();
+        let member_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "disabled_ro".to_string(),
+        };
+        let group_key = FlagKey {
+            package_name: "com.android.aconfig.storage.test_1".to_string(),
+            flag_name: "disabled_ro".to_string(),
+        };
+        group_table.add_mapping(member_key, group_key);
+        storage_files.group_mapping_table = Some(group_table);
+
+        let (mut client, mut server) = std::os::unix::net::UnixStream::pair().unwrap();
+
+        let mut requests = ProtoStorageRequestMessages::new();
+        let mut req = ProtoStorageRequestMessage::new();
+        let actual_request = req.mut_flag_override_message();
+        actual_request.set_package_name("com.android.aconfig.storage.test_1".to_string());
+        actual_request.set_flag_name("disabled_ro".to_string());
+        actual_request.set_flag_value("true".to_string());
+        actual_request.set_override_type(ProtoFlagOverrideType::LOCAL_IMMEDIATE);
+        requests.msgs.push(req);
+
+        let bytes = protobuf::Message::write_to_bytes(&requests).unwrap();
+        let len_bytes = (bytes.len() as u32).to_be_bytes();
+        client.write_all(&len_bytes).unwrap();
+        client.write_all(&bytes).unwrap();
+
+        aconfigd.handle_socket_request_from_stream(&mut server).unwrap();
+
+        let mut resp_len_buf = [0u8; 4];
+        client.read_exact(&mut resp_len_buf).unwrap();
+        let resp_len = u32::from_be_bytes(resp_len_buf) as usize;
+        let mut resp_buf = vec![0u8; resp_len];
+        client.read_exact(&mut resp_buf).unwrap();
+
+        let responses: ProtoStorageReturnMessages =
+            protobuf::Message::parse_from_bytes(&resp_buf).unwrap();
+        assert_eq!(responses.msgs.len(), 1);
+
+        if aconfig_flags_rust::enable_aconfig_flag_grouping() {
+            assert!(responses.msgs[0].has_error_message());
+            let err_msg = responses.msgs[0].error_message();
+            assert!(
+                err_msg.contains("cannot override flag")
+                    || err_msg.contains("grouped by group flag")
+                    || err_msg.contains("CannotOverrideMemberFlag")
+            );
+        }
     }
 }

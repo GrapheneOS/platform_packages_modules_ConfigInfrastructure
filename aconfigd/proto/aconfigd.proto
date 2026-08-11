@@ -173,6 +173,9 @@ message StorageReturnMessage {
     optional bool has_local_override = 9;
     optional bool has_boot_local_override = 10;
     optional string container = 11;
+    optional string grouped_by = 12;
+    optional bool is_group_flag = 13;
+    optional bool has_group_override = 14;
   }
 
   message RemoveLocalOverrideReturnMessage {}

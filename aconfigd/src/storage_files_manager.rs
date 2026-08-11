@@ -48,7 +48,7 @@ impl StorageFilesManager {
     }
 
     /// Get storage files for a container
-    fn get_storage_files(&mut self, container: &str) -> Option<&mut StorageFiles> {
+    pub(crate) fn get_storage_files(&mut self, container: &str) -> Option<&mut StorageFiles> {
         self.all_storage_files.get_mut(container)
     }
 
@@ -586,9 +586,9 @@ impl StorageFilesManager {
 
         for (package, name, property, on_value, off_value) in kcmdline_flags {
             if let Some(snapshot) = self.get_flag_snapshot(package, name)? {
-                let next_boot_value = if snapshot.has_local_override {
+                let next_boot_value = if snapshot.has_local_override.unwrap_or(false) {
                     snapshot.local_value
-                } else if snapshot.has_server_override {
+                } else if snapshot.has_server_override.unwrap_or(false) {
                     snapshot.server_value
                 } else {
                     snapshot.default_value
@@ -979,10 +979,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("false"),
             default_value: String::from("true"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(false),
+            has_boot_local_override: None,
+            grouped_by: None,
+            has_group_override: None,
+            is_group_flag: None,
         };
 
         assert_eq!(flag, Some(expected_flag));
@@ -998,10 +1001,13 @@ mod tests {
             local_value: String::from("true"),
             boot_value: String::from("true"),
             default_value: String::from("false"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: true,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(true),
+            has_boot_local_override: None,
+            grouped_by: None,
+            has_group_override: None,
+            is_group_flag: None,
         };
 
         assert_eq!(flag, Some(expected_flag));
@@ -1060,10 +1066,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("true"),
             default_value: String::from("true"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(false),
+            has_boot_local_override: None,
+            grouped_by: None,
+            has_group_override: None,
+            is_group_flag: None,
         };
 
         assert_eq!(flag, Some(expected_flag));
@@ -1097,10 +1106,13 @@ mod tests {
             local_value: String::from("false"),
             boot_value: String::from("true"),
             default_value: String::from("true"),
-            is_readwrite: true,
-            has_server_override: false,
-            has_local_override: true,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(false),
+            has_local_override: Some(true),
+            has_boot_local_override: None,
+            grouped_by: None,
+            has_group_override: None,
+            is_group_flag: None,
         };
 
         assert_eq!(flag, Some(expected_flag));
@@ -1134,10 +1146,13 @@ mod tests {
             local_value: String::from("false"),
             boot_value: String::from("false"),
             default_value: String::from("true"),
-            is_readwrite: true,
-            has_server_override: false,
-            has_local_override: true,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(false),
+            has_local_override: Some(true),
+            has_boot_local_override: None,
+            grouped_by: None,
+            has_group_override: None,
+            is_group_flag: None,
         };
 
         assert_eq!(flag, Some(expected_flag));
@@ -1312,10 +1327,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("true"),
             default_value: String::from("false"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(false),
+            has_boot_local_override: None,
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
 
         assert_eq!(flag, Some(expected_flag));
@@ -1359,10 +1377,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("true"),
             default_value: String::from("false"),
-            is_readwrite: true,
-            has_server_override: false,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(false),
+            has_local_override: Some(false),
+            has_boot_local_override: None,
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
 
         assert_eq!(flag, Some(expected_flag));
@@ -1378,10 +1399,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("true"),
             default_value: String::from("false"),
-            is_readwrite: true,
-            has_server_override: false,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(false),
+            has_local_override: Some(false),
+            has_boot_local_override: None,
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
 
         assert_eq!(flag, Some(expected_flag));
@@ -1406,10 +1430,13 @@ mod tests {
             local_value: String::from("true"),
             boot_value: String::from("true"),
             default_value: String::from("false"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: true,
-            has_boot_local_override: true,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(true),
+            has_boot_local_override: Some(true),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[0], flag);
 
@@ -1421,10 +1448,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("true"),
             default_value: String::from("true"),
-            is_readwrite: false,
-            has_server_override: false,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(false),
+            has_server_override: Some(false),
+            has_local_override: Some(false),
+            has_boot_local_override: Some(false),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[1], flag);
 
@@ -1436,10 +1466,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("false"),
             default_value: String::from("true"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(false),
+            has_boot_local_override: Some(false),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[2], flag);
     }
@@ -1464,10 +1497,13 @@ mod tests {
             local_value: String::new(),
             boot_value: String::from("false"),
             default_value: String::from("true"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: false,
-            has_boot_local_override: false,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(false),
+            has_boot_local_override: Some(false),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[2], flag);
 
@@ -1479,10 +1515,13 @@ mod tests {
             local_value: String::from("true"),
             boot_value: String::from("true"),
             default_value: String::from("false"),
-            is_readwrite: true,
-            has_server_override: true,
-            has_local_override: true,
-            has_boot_local_override: true,
+            is_readwrite: Some(true),
+            has_server_override: Some(true),
+            has_local_override: Some(true),
+            has_boot_local_override: Some(true),
+            has_group_override: None,
+            grouped_by: None,
+            is_group_flag: None,
         };
         assert_eq!(flags[0], flag);
     }
