@@ -688,6 +688,7 @@ final class WritableFlags {
                 "systemui/nas_generate_replies",
                 "systemui/nas_max_messages_to_extract",
                 "systemui/nas_max_suggestions",
+                "systemui/nls_completion_duration_ms",
                 "systemui/predict_using_people_service_share",
                 "systemui/replies_require_targeting_p",
                 "systemui/scanner_activity_name",
