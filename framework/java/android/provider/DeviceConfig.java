@@ -428,6 +428,12 @@ public final class DeviceConfig {
             "remote_key_provisioning_native";
 
     /**
+     * Namespace for personal context related features.
+     */
+    @Hide
+    public static final String NAMESPACE_PERSONAL_CONTEXT = "personal_context";
+
+    /**
      * Namespace for Rollback flags that are applied immediately.
      */
     @SystemApi
