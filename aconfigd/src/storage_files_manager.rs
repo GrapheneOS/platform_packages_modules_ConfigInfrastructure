@@ -25,7 +25,7 @@ use aconfigd_protos::{
     ProtoGroupMappingPackageMembers, ProtoLocalFlagOverrides, ProtoOTAFlagStagingMessage,
     ProtoPersistStorageRecord, ProtoPersistStorageRecords, ProtoRemoveOverrideType,
 };
-use log::{debug, warn};
+use log::{debug, error, warn};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -155,7 +155,17 @@ impl StorageFilesManager {
                 let attribute = storage_files.get_flag_attribute(&context)?;
                 if (attribute & FlagInfoBit::IsReadWrite as u8) != 0 {
                     storage_files.stage_server_override(&context, &f.flag_value)?;
+                } else {
+                    warn!(
+                        "dropping existing server override for {}.{} in container {}: flag is now read-only in updated storage",
+                        f.package_name, f.flag_name, container
+                    );
                 }
+            } else {
+                warn!(
+                    "dropping existing server override for {}.{} in container {}: flag no longer exists in updated storage",
+                    f.package_name, f.flag_name, container
+                );
             }
         }
 
@@ -170,7 +180,21 @@ impl StorageFilesManager {
                 if (attribute & FlagInfoBit::IsReadWrite as u8) != 0 {
                     storage_files.stage_local_override(&context, f.flag_value())?;
                     new_pb.overrides.push(f);
+                } else {
+                    warn!(
+                        "dropping existing local override for {}.{} in container {}: flag is now read-only in updated storage",
+                        f.package_name(),
+                        f.flag_name(),
+                        container
+                    );
                 }
+            } else {
+                warn!(
+                    "dropping existing local override for {}.{} in container {}: flag no longer exists in updated storage",
+                    f.package_name(),
+                    f.flag_name(),
+                    container
+                );
             }
         }
         write_pb_to_file::<ProtoLocalFlagOverrides>(
@@ -382,7 +406,7 @@ impl StorageFilesManager {
                 remove_file(&ota_pb_file)?;
                 Ok(Some(ota_flags_pb))
             } else {
-                debug!(
+                warn!(
                     "fingerprint mismatch between OTA flag staging {}, and device {}",
                     target_build_id,
                     device_build_id.unwrap_or(String::from("None")),
@@ -390,14 +414,18 @@ impl StorageFilesManager {
                 Ok(None)
             }
         } else {
-            debug!("ill formatted OTA staged flags, build fingerprint not set");
+            error!(
+                "ill formatted OTA staged flags, build fingerprint not set; deleting staged ota.pb"
+            );
             remove_file(&ota_pb_file)?;
             return Ok(None);
         }
     }
 
     /// Apply staged ota flags
-    pub(crate) fn apply_staged_ota_flags(&mut self) -> Result<(), AconfigdError> {
+    pub(crate) fn apply_staged_ota_flags(
+        &mut self,
+    ) -> Result<Option<ProtoOTAFlagStagingMessage>, AconfigdError> {
         if let Some(ota_flags) = self.get_ota_flags()? {
             debug!("apply staged OTA flags");
             let mut unstaged_flags = Vec::new();
@@ -408,7 +436,7 @@ impl StorageFilesManager {
                     flag.flag_value(),
                     ProtoFlagOverrideType::SERVER_ON_REBOOT,
                 ) {
-                    debug!(
+                    error!(
                         "failed to apply ota flag override for {}.{}: {:?}",
                         flag.package_name(),
                         flag.flag_name(),
@@ -418,19 +446,26 @@ impl StorageFilesManager {
                 }
             }
 
-            if !unstaged_flags.is_empty()
-                && aconfig_new_storage_flags::writeback_unstaged_ota_flags()
-            {
-                let ota_pb_file = self.root_dir.join("flags/ota.pb");
-                let mut new_ota_flags = ProtoOTAFlagStagingMessage::new();
-                if let Some(build_id) = ota_flags.build_id.clone() {
-                    new_ota_flags.set_build_id(build_id);
+            if !unstaged_flags.is_empty() {
+                if aconfig_new_storage_flags::writeback_unstaged_ota_flags() {
+                    let ota_pb_file = self.root_dir.join("flags/ota.pb");
+                    let mut new_ota_flags = ProtoOTAFlagStagingMessage::new();
+                    if let Some(build_id) = ota_flags.build_id.clone() {
+                        new_ota_flags.set_build_id(build_id);
+                    }
+                    new_ota_flags.overrides = unstaged_flags;
+                    write_pb_to_file::<ProtoOTAFlagStagingMessage>(&new_ota_flags, &ota_pb_file)?;
+                } else {
+                    warn!(
+                        "{} staged OTA flags could not be applied and writeback is disabled; unstaged flags dropped",
+                        unstaged_flags.len()
+                    );
                 }
-                new_ota_flags.overrides = unstaged_flags;
-                write_pb_to_file::<ProtoOTAFlagStagingMessage>(&new_ota_flags, &ota_pb_file)?;
             }
+
+            return Ok(Some(ota_flags));
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Write persist storage records to file

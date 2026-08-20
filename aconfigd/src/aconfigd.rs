@@ -83,26 +83,17 @@ impl Aconfigd {
 
         let fingerprint_change = pb.has_build_fingerprint()
             && has_build_changed_or_regressed(pb.build_fingerprint(), &self.build_fingerprint);
-        if fingerprint_change {
-            debug!(
-                "detecting build fingerprint changes from {} to {}",
-                pb.build_fingerprint(),
-                &self.build_fingerprint
-            );
-        }
-
         let security_level_downgrade =
             pb.has_security_patch() && *pb.security_patch() > *self.security_patch;
-        if security_level_downgrade {
-            debug!(
-                "detecting security level downgrade from {} to {}",
-                pb.security_patch(),
-                &self.security_patch
-            );
-        }
 
         if fingerprint_change || security_level_downgrade {
-            debug!("removing persist storage records");
+            warn!(
+                "removing persist storage records due to fingerprint change ({} -> {}) or security patch downgrade ({} -> {})",
+                pb.build_fingerprint.as_deref().unwrap_or("None"),
+                &self.build_fingerprint,
+                pb.security_patch.as_deref().unwrap_or("None"),
+                &self.security_patch
+            );
             remove_file(&self.persist_storage_records)?
         }
 
@@ -158,6 +149,7 @@ impl Aconfigd {
     /// storage files and create new boot storage files for each platform
     /// partitions
     pub fn initialize_platform_storage(&mut self) -> Result<(), AconfigdError> {
+        let persist_records_retained = self.persist_storage_records.exists();
         if aconfig_new_storage_flags::enable_boot_loop_detector() {
             if let Err(e) = self.check_and_increment_boot_count() {
                 warn!("failed to check and increment boot count: {:?}", e);
@@ -176,12 +168,20 @@ impl Aconfigd {
             let default_flags_pb =
                 PathBuf::from("/".to_string() + container + "/etc/aconfig_flags.pb");
 
-            if !default_package_map.exists()
-                || !default_flag_map.exists()
-                || !default_flag_val.exists()
-                || !default_flag_info.exists()
-            {
-                debug!("skip {} initialization due to missing storage files", container);
+            let package_map_exists = default_package_map.exists();
+            let flag_map_exists = default_flag_map.exists();
+            let flag_val_exists = default_flag_val.exists();
+            let flag_info_exists = default_flag_info.exists();
+
+            if !package_map_exists || !flag_map_exists || !flag_val_exists || !flag_info_exists {
+                warn!(
+                    "skip {} initialization due to missing storage files (package.map: {}, flag.map: {}, flag.val: {}, flag.info: {})",
+                    container,
+                    package_map_exists,
+                    flag_map_exists,
+                    flag_val_exists,
+                    flag_info_exists
+                );
                 continue;
             }
 
@@ -193,7 +193,7 @@ impl Aconfigd {
                 .len()
                 == 0
             {
-                debug!("skip {} initialization due to zero sized storage files", container);
+                warn!("skip {} initialization due to zero sized storage files", container);
                 continue;
             }
 
@@ -214,7 +214,14 @@ impl Aconfigd {
             &self.persist_storage_records,
         )?;
 
-        self.storage_manager.apply_staged_ota_flags()?;
+        if let Some(ota_flags) = self.storage_manager.apply_staged_ota_flags()? {
+            if persist_records_retained {
+                warn!(
+                    "applying staged OTA flags (build_id '{}') on top of retained persist storage without a storage wipe; pre-existing server overrides may persist",
+                    ota_flags.build_id.as_deref().unwrap_or("unknown")
+                );
+            }
+        }
 
         let fsync_setting_prop =
             rustutils::android::system_properties::read("ro.aconfigd.boot_file_copy_fsync_enabled")
@@ -242,6 +249,7 @@ impl Aconfigd {
         &mut self,
         apex_dir_path: &str,
     ) -> Result<(), AconfigdError> {
+        let persist_records_retained = self.persist_storage_records.exists();
         // get all the apex dirs to visit
         let mut dirs_to_visit = Vec::new();
         let apex_dir = PathBuf::from(apex_dir_path);
@@ -287,11 +295,20 @@ impl Aconfigd {
             let default_flag_info = etc_dir.join("flag.info");
             let default_flags_pb = etc_dir.join("aconfig_flags.pb");
 
-            if !default_package_map.exists()
-                || !default_flag_val.exists()
-                || !default_flag_info.exists()
-                || !default_flag_map.exists()
-            {
+            let package_map_exists = default_package_map.exists();
+            let flag_map_exists = default_flag_map.exists();
+            let flag_val_exists = default_flag_val.exists();
+            let flag_info_exists = default_flag_info.exists();
+
+            if !package_map_exists || !flag_val_exists || !flag_info_exists || !flag_map_exists {
+                warn!(
+                    "skip mainline {} initialization due to missing storage files (package.map: {}, flag.map: {}, flag.val: {}, flag.info: {})",
+                    container,
+                    package_map_exists,
+                    flag_map_exists,
+                    flag_val_exists,
+                    flag_info_exists
+                );
                 continue;
             }
 
@@ -303,6 +320,7 @@ impl Aconfigd {
                 .len()
                 == 0
             {
+                warn!("skip mainline {} initialization due to zero sized storage files", container);
                 continue;
             }
 
@@ -323,7 +341,14 @@ impl Aconfigd {
             &self.persist_storage_records,
         )?;
 
-        self.storage_manager.apply_staged_ota_flags()?;
+        if let Some(ota_flags) = self.storage_manager.apply_staged_ota_flags()? {
+            if persist_records_retained {
+                warn!(
+                    "applying staged OTA flags (build_id '{}') on top of retained persist storage without a storage wipe; pre-existing server overrides may persist",
+                    ota_flags.build_id.as_deref().unwrap_or("unknown")
+                );
+            }
+        }
 
         for container in initialized_containers.iter() {
             self.storage_manager.apply_all_staged_overrides(container, false)?;
@@ -386,6 +411,15 @@ impl Aconfigd {
                 &ota_flags_pb_file,
             )?;
         } else {
+            if existing_ota_flags.has_build_id() {
+                warn!(
+                    "overwriting staged OTA flags: replacing build_id '{}' ({} flags) with new build_id '{}' ({} flags)",
+                    existing_ota_flags.build_id(),
+                    existing_ota_flags.overrides.len(),
+                    request_pb.build_id(),
+                    request_pb.overrides.len()
+                );
+            }
             write_pb_to_file::<ProtoOTAFlagStagingMessage>(request_pb, &ota_flags_pb_file)?;
         }
 
@@ -606,10 +640,16 @@ impl Aconfigd {
 
         let mut return_msgs = ProtoStorageReturnMessages::new();
         for request in requests.msgs.iter() {
+            let is_ota_staging =
+                matches!(request.msg, Some(ProtoStorageRequestMessageMsg::OtaStagingMessage(_)));
             let return_pb = match self.handle_socket_request(request) {
                 Ok(return_msg) => return_msg,
                 Err(errmsg) => {
-                    debug!("failed to handle socket request: {}", errmsg);
+                    if is_ota_staging {
+                        error!("failed to handle OTA flag staging socket request: {:?}", errmsg);
+                    } else {
+                        debug!("failed to handle socket request: {}", errmsg);
+                    }
                     let mut return_msg = ProtoStorageReturnMessage::new();
                     return_msg.set_error_message(format!(
                         "failed to handle socket request: {:?}",
