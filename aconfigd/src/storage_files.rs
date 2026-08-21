@@ -34,7 +34,7 @@ use aconfigd_protos::{
     ProtoLocalFlagOverrides, ProtoPersistStorageRecord,
 };
 use anyhow::anyhow;
-use log::debug;
+use log::{debug, warn};
 use memmap2::{Mmap, MmapMut};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -948,6 +948,14 @@ impl StorageFiles {
         debug!("apply staged local overrides for container {}", &self.storage_record.container);
         let pb =
             read_pb_from_file::<ProtoLocalFlagOverrides>(&self.storage_record.local_overrides)?;
+
+        if !pb.overrides.is_empty() {
+            warn!(
+                "applying {} staged local overrides for container {}, which take precedence over server/OTA overrides",
+                pb.overrides.len(),
+                &self.storage_record.container
+            );
+        }
 
         for entry in pb.overrides {
             let context = self.get_package_flag_context(entry.package_name(), entry.flag_name())?;

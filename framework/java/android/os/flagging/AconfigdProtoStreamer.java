@@ -165,7 +165,7 @@ public final class AconfigdProtoStreamer {
             systemSocket.close();
 
         } catch (IOException systemException) {
-            Slog.i(
+            Slog.w(
                     TAG,
                     "failed to send request to system socket; trying mainline socket",
                     systemException);
@@ -260,8 +260,10 @@ public final class AconfigdProtoStreamer {
 
                 int periodIndex = flagName.lastIndexOf(".");
                 if (periodIndex != -1) {
-                    packageName = flagName.substring(0, flagName.lastIndexOf("."));
-                    flagName = flagName.substring(flagName.lastIndexOf(".") + 1);
+                    packageName = flagName.substring(0, periodIndex);
+                    flagName = flagName.substring(periodIndex + 1);
+                } else {
+                    Slog.w(TAG, "Malformed flag name without package delimiter: " + flagName);
                 }
 
                 flagSet.add(new Flag(packageName, flagName, flagAndValue.getValue()));
@@ -276,9 +278,12 @@ public final class AconfigdProtoStreamer {
                 String flagName = qualifiedFlagName;
                 int periodIndex = qualifiedFlagName.lastIndexOf(".");
                 if (periodIndex != -1) {
-                    packageName =
-                            qualifiedFlagName.substring(0, qualifiedFlagName.lastIndexOf("."));
-                    flagName = qualifiedFlagName.substring(qualifiedFlagName.lastIndexOf(".") + 1);
+                    packageName = qualifiedFlagName.substring(0, periodIndex);
+                    flagName = qualifiedFlagName.substring(periodIndex + 1);
+                } else {
+                    Slog.w(
+                            TAG,
+                            "Malformed flag name without package delimiter: " + qualifiedFlagName);
                 }
 
                 flagSet.add(new Flag(packageName, flagName, null));
