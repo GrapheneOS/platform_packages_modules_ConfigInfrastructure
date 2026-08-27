@@ -43,7 +43,9 @@ fn convert(msg: ProtoFlagQueryReturnMessage, containers: &HashMap<String, String
             .ok_or(anyhow!("no boot flag value for {:?}", msg.flag_name))?,
     );
 
-    let value_picked_from = if msg.has_boot_local_override.unwrap_or(false) {
+    let value_picked_from = if msg.has_group_override.unwrap_or(false) {
+        ValuePickedFrom::VALUE_PICKED_FROM_GROUP
+    } else if msg.has_boot_local_override.unwrap_or(false) {
         ValuePickedFrom::VALUE_PICKED_FROM_LOCAL
     } else if msg.boot_flag_value == msg.default_flag_value {
         ValuePickedFrom::VALUE_PICKED_FROM_DEFAULT
@@ -104,6 +106,12 @@ fn convert(msg: ProtoFlagQueryReturnMessage, containers: &HashMap<String, String
     // TODO: remove once DeviceConfig is not in the CLI.
     f.set_namespace("-".to_string());
     f.set_storage_backend(FlagStorageBackend::FLAG_STORAGE_BACKEND_UNSPECIFIED);
+    f.set_is_group_flag(msg.is_group_flag.unwrap_or(false));
+    if let Some(ref gb) = msg.grouped_by {
+        if !gb.is_empty() {
+            f.set_grouped_by(gb.clone());
+        }
+    }
     Ok(f)
 }
 
@@ -158,6 +166,15 @@ fn send_list_flags_command(socket: AconfigdSocket) -> Result<Vec<ProtoFlagQueryR
     }
 }
 
+fn check_response_for_error(response: &ProtoStorageReturnMessages) -> Result<()> {
+    for msg in &response.msgs {
+        if let Some(ProtoStorageReturnMessageMsg::ErrorMessage(err)) = &msg.msg {
+            return Err(anyhow!("aconfigd error: {err}"));
+        }
+    }
+    Ok(())
+}
+
 fn send_override_command(
     socket: AconfigdSocket,
     package_name: &str,
@@ -187,7 +204,8 @@ fn send_override_command(
         special_fields: SpecialFields::new(),
     };
 
-    write_socket_messages(socket, messages)?;
+    let response = write_socket_messages(socket, messages)?;
+    check_response_for_error(&response)?;
     Ok(())
 }
 
@@ -326,6 +344,13 @@ impl FlagSource for AconfigStorageSource {
             if let Err(ref err) = mainline_res {
                 log::warn!("failed to unset flag on mainline socket: {err}");
             }
+        }
+
+        if let Ok(ref res) = system_res {
+            check_response_for_error(res)?;
+        }
+        if let Ok(ref res) = mainline_res {
+            check_response_for_error(res)?;
         }
 
         Ok(())

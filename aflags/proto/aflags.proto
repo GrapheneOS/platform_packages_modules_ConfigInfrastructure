@@ -33,6 +33,8 @@ enum ValuePickedFrom {
   VALUE_PICKED_FROM_SERVER = 2;
   // The value comes from a local override on the device.
   VALUE_PICKED_FROM_LOCAL = 3;
+  // The value comes from a group flag cascade.
+  VALUE_PICKED_FROM_GROUP = 4;
 }
 
 // The underlying storage mechanism for the flag.
@@ -66,6 +68,8 @@ message Flag {
   optional ValuePickedFrom value_picked_from = 8;
   optional FlagStorageBackend storage_backend = 9;
   optional FlagType type = 10;
+  optional bool is_group_flag = 11;
+  optional string grouped_by = 12;
 }
 
 // A collection of flags.

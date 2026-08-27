@@ -214,7 +214,7 @@ impl Aconfigd {
             &self.persist_storage_records,
         )?;
 
-        if let Some(ota_flags) = self.storage_manager.apply_staged_ota_flags()? {
+        if let Some(ota_flags) = self.storage_manager.apply_staged_ota_flags(true)? {
             if persist_records_retained {
                 warn!(
                     "applying staged OTA flags (build_id '{}') on top of retained persist storage without a storage wipe; pre-existing server overrides may persist",
@@ -341,7 +341,7 @@ impl Aconfigd {
             &self.persist_storage_records,
         )?;
 
-        if let Some(ota_flags) = self.storage_manager.apply_staged_ota_flags()? {
+        if let Some(ota_flags) = self.storage_manager.apply_staged_ota_flags(false)? {
             if persist_records_retained {
                 warn!(
                     "applying staged OTA flags (build_id '{}') on top of retained persist storage without a storage wipe; pre-existing server overrides may persist",

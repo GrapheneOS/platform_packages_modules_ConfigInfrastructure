@@ -425,6 +425,7 @@ impl StorageFilesManager {
     /// Apply staged ota flags
     pub(crate) fn apply_staged_ota_flags(
         &mut self,
+        writeback_unstaged: bool,
     ) -> Result<Option<ProtoOTAFlagStagingMessage>, AconfigdError> {
         if let Some(ota_flags) = self.get_ota_flags()? {
             debug!("apply staged OTA flags");
@@ -442,11 +443,13 @@ impl StorageFilesManager {
                         flag.flag_name(),
                         errmsg
                     );
-                    unstaged_flags.push(flag.clone());
+                    if !matches!(errmsg, AconfigdError::FlagIsReadOnly { .. }) {
+                        unstaged_flags.push(flag.clone());
+                    }
                 }
             }
 
-            if !unstaged_flags.is_empty() {
+            if writeback_unstaged && !unstaged_flags.is_empty() {
                 if aconfig_new_storage_flags::writeback_unstaged_ota_flags() {
                     let ota_pb_file = self.root_dir.join("flags/ota.pb");
                     let mut new_ota_flags = ProtoOTAFlagStagingMessage::new();
@@ -1261,13 +1264,18 @@ mod tests {
         flag3.set_flag_name("not_exist".to_string());
         flag3.set_flag_value("true".to_string());
         ota_flags.overrides.push(flag3.clone());
+        let mut flag4 = ProtoFlagOverride::new();
+        flag4.set_package_name("com.android.aconfig.storage.test_1".to_string());
+        flag4.set_flag_name("enabled_ro".to_string());
+        flag4.set_flag_value("false".to_string());
+        ota_flags.overrides.push(flag4.clone());
         write_pb_to_file::<ProtoOTAFlagStagingMessage>(
             &ota_flags,
             &root_dir.flags_dir.join("ota.pb"),
         )
         .unwrap();
 
-        manager.apply_staged_ota_flags().unwrap();
+        manager.apply_staged_ota_flags(true).unwrap();
         let storage_files = manager.get_storage_files(&container.name).unwrap();
         let server_overrides = storage_files.get_all_server_overrides().unwrap();
         assert_eq!(server_overrides.len(), 2);
@@ -1284,13 +1292,61 @@ mod tests {
         assert_eq!(server_overrides[1].flag_name, "disabled_rw".to_string());
         assert_eq!(server_overrides[1].flag_value, "true".to_string());
 
-        // Verify that ota.pb still exists and contains the unstaged flag (flag3)
+        // Verify that ota.pb still exists and contains the unstaged flag (flag3), but RO flag (flag4) is discarded
         let ota_pb_file = root_dir.flags_dir.join("ota.pb");
         assert!(ota_pb_file.exists());
         let remaining_ota_flags =
             read_pb_from_file::<ProtoOTAFlagStagingMessage>(&ota_pb_file).unwrap();
         assert_eq!(remaining_ota_flags.overrides.len(), 1);
         assert_eq!(remaining_ota_flags.overrides[0], flag3);
+
+        // Reset the flag
+        aconfig_new_storage_flags::set_writeback_unstaged_ota_flags(false);
+    }
+
+    #[test]
+    fn test_apply_staged_ota_flags_no_writeback() {
+        aconfig_new_storage_flags::set_writeback_unstaged_ota_flags(true);
+        let container = ContainerMock::new();
+        let root_dir = StorageRootDirMock::new();
+        let mut manager = StorageFilesManager::new(&root_dir.tmp_dir.path());
+        init_storage(&container, &mut manager);
+
+        let mut ota_flags = ProtoOTAFlagStagingMessage::new();
+        let device_build_id =
+            rustutils::android::system_properties::read("ro.build.fingerprint").unwrap().unwrap();
+        ota_flags.set_build_id(device_build_id);
+        let mut flag1 = ProtoFlagOverride::new();
+        flag1.set_package_name("com.android.aconfig.storage.test_1".to_string());
+        flag1.set_flag_name("enabled_rw".to_string());
+        flag1.set_flag_value("false".to_string());
+        ota_flags.overrides.push(flag1.clone());
+        let mut flag2 = ProtoFlagOverride::new();
+        flag2.set_package_name("not_exist".to_string());
+        flag2.set_flag_name("not_exist".to_string());
+        flag2.set_flag_value("true".to_string());
+        ota_flags.overrides.push(flag2.clone());
+        write_pb_to_file::<ProtoOTAFlagStagingMessage>(
+            &ota_flags,
+            &root_dir.flags_dir.join("ota.pb"),
+        )
+        .unwrap();
+
+        // Pass writeback_unstaged: false (simulating mainline storage init)
+        manager.apply_staged_ota_flags(false).unwrap();
+        let storage_files = manager.get_storage_files(&container.name).unwrap();
+        let server_overrides = storage_files.get_all_server_overrides().unwrap();
+        assert_eq!(server_overrides.len(), 1);
+        assert_eq!(
+            server_overrides[0].package_name,
+            "com.android.aconfig.storage.test_1".to_string()
+        );
+        assert_eq!(server_overrides[0].flag_name, "enabled_rw".to_string());
+        assert_eq!(server_overrides[0].flag_value, "false".to_string());
+
+        // Verify that ota.pb does NOT exist because it was consumed and not written back
+        let ota_pb_file = root_dir.flags_dir.join("ota.pb");
+        assert!(!ota_pb_file.exists());
 
         // Reset the flag
         aconfig_new_storage_flags::set_writeback_unstaged_ota_flags(false);

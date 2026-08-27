@@ -28,7 +28,7 @@ pub use aflags_protos::ProtoFlagStorageBackend as FlagStorageBackend;
 pub use aflags_protos::ProtoFlagType as FlagType;
 pub use aflags_protos::ProtoValuePickedFrom as ValuePickedFrom;
 
-use anyhow::{anyhow, ensure, Result};
+use anyhow::{anyhow, bail, ensure, Result};
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
 use clap::Parser;
@@ -75,6 +75,7 @@ fn value_picked_from_to_string(value_picked_from: ValuePickedFrom) -> String {
         ValuePickedFrom::VALUE_PICKED_FROM_DEFAULT => "default".to_string(),
         ValuePickedFrom::VALUE_PICKED_FROM_SERVER => "server".to_string(),
         ValuePickedFrom::VALUE_PICKED_FROM_LOCAL => "local".to_string(),
+        ValuePickedFrom::VALUE_PICKED_FROM_GROUP => "group".to_string(),
         ValuePickedFrom::VALUE_PICKED_FROM_UNSPECIFIED => "unspecified".to_string(),
     }
 }
@@ -162,6 +163,10 @@ enum Command {
         /// When using 'proto', the output is Base64 encoded.
         #[clap(short = 'f', long = "format", default_value = "text")]
         format: OutputFormat,
+
+        /// Render flat output without hierarchical tree view formatting.
+        #[clap(long = "plain")]
+        plain: bool,
     },
 
     /// Locally enable an aconfig flag on this device.
@@ -230,23 +235,106 @@ impl Filter {
     }
 }
 
-fn format_flag_row(flag: &Flag, info: &PaddingInfo) -> String {
-    let full_name = flag_qualified_name(flag);
+struct FormattedRow<'a> {
+    flag: &'a Flag,
+    display_name: String,
+    value_picked_from: String,
+}
+
+fn prepare_formatted_rows(flags: &[Flag], plain: bool) -> Vec<FormattedRow<'_>> {
+    if plain {
+        let mut sorted_flags: Vec<&Flag> = flags.iter().collect();
+        sorted_flags.sort_by_key(|f| flag_qualified_name(f));
+        sorted_flags
+            .into_iter()
+            .map(|f| {
+                let value_picked_from = if f.value_picked_from()
+                    == ValuePickedFrom::VALUE_PICKED_FROM_GROUP
+                    && f.has_grouped_by()
+                    && !f.grouped_by().is_empty()
+                {
+                    format!("group({})", f.grouped_by())
+                } else {
+                    value_picked_from_to_string(f.value_picked_from())
+                };
+                FormattedRow { flag: f, display_name: flag_qualified_name(f), value_picked_from }
+            })
+            .collect()
+    } else {
+        let mut group_parents: Vec<&Flag> = flags.iter().filter(|f| f.is_group_flag()).collect();
+        group_parents.sort_by_key(|f| flag_qualified_name(f));
+
+        let parent_names_set: HashSet<String> =
+            group_parents.iter().map(|f| flag_qualified_name(f)).collect();
+
+        let mut rows = Vec::new();
+        let mut processed_member_names = HashSet::new();
+
+        for parent in group_parents {
+            let parent_qname = flag_qualified_name(parent);
+            rows.push(FormattedRow {
+                flag: parent,
+                display_name: format!("▼ [GROUP] {parent_qname}"),
+                value_picked_from: value_picked_from_to_string(parent.value_picked_from()),
+            });
+
+            let mut members: Vec<&Flag> = flags
+                .iter()
+                .filter(|f| f.has_grouped_by() && f.grouped_by() == parent_qname)
+                .collect();
+            members.sort_by_key(|f| flag_qualified_name(f));
+
+            let num_members = members.len();
+            for (idx, member) in members.iter().enumerate() {
+                let prefix = if idx + 1 == num_members { "  └── " } else { "  ├── " };
+                let member_qname = flag_qualified_name(member);
+                processed_member_names.insert(member_qname.clone());
+                rows.push(FormattedRow {
+                    flag: member,
+                    display_name: format!("{prefix}{member_qname}"),
+                    value_picked_from: value_picked_from_to_string(member.value_picked_from()),
+                });
+            }
+        }
+
+        let mut standalone: Vec<&Flag> = flags
+            .iter()
+            .filter(|f| {
+                !parent_names_set.contains(&flag_qualified_name(f))
+                    && !processed_member_names.contains(&flag_qualified_name(f))
+            })
+            .collect();
+        standalone.sort_by_key(|f| flag_qualified_name(f));
+
+        for flag in standalone {
+            rows.push(FormattedRow {
+                flag,
+                display_name: flag_qualified_name(flag),
+                value_picked_from: value_picked_from_to_string(flag.value_picked_from()),
+            });
+        }
+
+        rows
+    }
+}
+
+fn format_flag_row(row: &FormattedRow, info: &PaddingInfo) -> String {
+    let full_name = &row.display_name;
     let p0 = info.longest_flag_col + 1;
 
-    let val = flag.value();
+    let val = row.flag.value();
     let p1 = info.longest_val_col + 1;
 
-    let staged_val = flag_display_staged_value(flag);
+    let staged_val = flag_display_staged_value(row.flag);
     let p2 = info.longest_staged_val_col + 1;
 
-    let value_picked_from = value_picked_from_to_string(flag.value_picked_from());
+    let value_picked_from = &row.value_picked_from;
     let p3 = info.longest_value_picked_from_col + 1;
 
-    let perm = flag_permission_to_string(flag.permission());
+    let perm = flag_permission_to_string(row.flag.permission());
     let p4 = info.longest_permission_col + 1;
 
-    let container = flag.container();
+    let container = row.flag.container();
 
     format!(
         "{full_name:p0$}{val:p1$}{staged_val:p2$}{value_picked_from:p3$}{perm:p4$}{container}\n"
@@ -270,6 +358,16 @@ fn set_flag<A: FlagSource, B: FlagSource>(
     immediate: bool,
     provider: &FlagSourcesProvider<A, B>,
 ) -> Result<()> {
+    if flag.has_grouped_by() && !flag.grouped_by().is_empty() {
+        let parent_group = flag.grouped_by();
+        bail!(
+            "cannot locally override flag '{}' because it is grouped by '{}'.\n\nTo change this flag, override the group flag instead:\n    aflags enable {}",
+            flag_qualified_name(flag),
+            parent_group,
+            parent_group
+        );
+    }
+
     ensure!(
         flag.permission() == FlagPermission::FLAG_PERMISSION_READ_WRITE,
         format!(
@@ -300,6 +398,16 @@ fn unset<A: FlagSource, B: FlagSource>(
     immediate: bool,
     provider: &FlagSourcesProvider<A, B>,
 ) -> Result<()> {
+    if flag.has_grouped_by() && !flag.grouped_by().is_empty() {
+        let parent_group = flag.grouped_by();
+        bail!(
+            "cannot locally override flag '{}' because it is grouped by '{}'.\n\nTo change this flag, override the group flag instead:\n    aflags enable {}",
+            flag_qualified_name(flag),
+            parent_group,
+            parent_group
+        );
+    }
+
     provider.aconfigd_source.unset_flag(flag.namespace(), &flag_qualified_name(flag), immediate)?;
     if flag.storage_backend() == FlagStorageBackend::FLAG_STORAGE_BACKEND_DEVICE_CONFIG {
         provider.device_config_source.unset_flag(
@@ -431,6 +539,7 @@ fn list_flags<A: FlagSource, B: FlagSource>(
 fn list<A: FlagSource, B: FlagSource>(
     container: Option<String>,
     format: OutputFormat,
+    plain: bool,
     provider: &FlagSourcesProvider<A, B>,
 ) -> Result<Vec<u8>> {
     check_container(&container)?;
@@ -439,34 +548,35 @@ fn list<A: FlagSource, B: FlagSource>(
 
     match format {
         OutputFormat::Text => {
+            let rows = prepare_formatted_rows(&flags, plain);
             let padding_info = PaddingInfo {
-                longest_flag_col: flags
+                longest_flag_col: rows
                     .iter()
-                    .map(|f| flag_qualified_name(f).len())
+                    .map(|r| r.display_name.chars().count())
                     .max()
                     .unwrap_or(0),
-                longest_val_col: flags.iter().map(|f| f.value().len()).max().unwrap_or(0),
-                longest_staged_val_col: flags
+                longest_val_col: rows.iter().map(|r| r.flag.value().len()).max().unwrap_or(0),
+                longest_staged_val_col: rows
                     .iter()
-                    .map(|f| flag_display_staged_value(f).len())
+                    .map(|r| flag_display_staged_value(r.flag).len())
                     .max()
                     .unwrap_or(0),
-                longest_value_picked_from_col: flags
+                longest_value_picked_from_col: rows
                     .iter()
-                    .map(|f| value_picked_from_to_string(f.value_picked_from()).len())
+                    .map(|r| r.value_picked_from.len())
                     .max()
                     .unwrap_or(0),
-                longest_permission_col: flags
+                longest_permission_col: rows
                     .iter()
-                    .map(|f| flag_permission_to_string(f.permission()).len())
+                    .map(|r| flag_permission_to_string(r.flag.permission()).len())
                     .max()
                     .unwrap_or(0),
             };
 
             let mut result = String::from("");
-            for flag in flags {
-                let row = format_flag_row(&flag, &padding_info);
-                result.push_str(&row);
+            for row in &rows {
+                let row_str = format_flag_row(row, &padding_info);
+                result.push_str(&row_str);
             }
             result.push('\n');
             Ok(result.into_bytes())
@@ -513,9 +623,11 @@ fn main() -> Result<()> {
     };
 
     let output = match cli.command {
-        Command::List { container, format } => list(container, format, &flag_sources_provider)
-            .map_err(|err| anyhow!("could not list flags: {err}"))
-            .map(Some),
+        Command::List { container, format, plain } => {
+            list(container, format, plain, &flag_sources_provider)
+                .map_err(|err| anyhow!("could not list flags: {err}"))
+                .map(Some)
+        }
         Command::Enable { qualified_name, immediate } => {
             let flag = get_flag(&qualified_name, &flag_sources_provider)?;
             set_flag(&flag, "true", immediate, &flag_sources_provider).map(|_| None)
@@ -873,6 +985,8 @@ mod tests {
         flag.set_value_picked_from(ValuePickedFrom::VALUE_PICKED_FROM_DEFAULT);
         flag.set_container("system".to_string());
         flag.set_storage_backend(FlagStorageBackend::FLAG_STORAGE_BACKEND_ACONFIGD);
+        flag.set_is_group_flag(true);
+        flag.set_grouped_by("package.parent_group".to_string());
 
         let mut flag_list = ProtoFlagList::new();
         flag_list.flags.push(flag.clone());
@@ -884,5 +998,88 @@ mod tests {
         assert_eq!(parsed_list.flags[0].name(), flag.name());
         assert_eq!(parsed_list.flags[0].package(), flag.package());
         assert_eq!(parsed_list.flags[0].value(), VALUE_DISABLED);
+        assert!(parsed_list.flags[0].is_group_flag());
+        assert_eq!(parsed_list.flags[0].grouped_by(), "package.parent_group");
+    }
+
+    #[test]
+    fn test_member_flag_override_rejection() {
+        let mut member_flag = Flag::new();
+        member_flag.set_namespace("namespace".to_string());
+        member_flag.set_name("member".to_string());
+        member_flag.set_package("package".to_string());
+        member_flag.set_permission(FlagPermission::FLAG_PERMISSION_READ_WRITE);
+        member_flag.set_grouped_by("package.group_flag".to_string());
+
+        struct MockSource;
+        impl FlagSource for MockSource {
+            fn list_flags(&self) -> Result<Vec<Flag>> {
+                Ok(vec![])
+            }
+            fn override_flag(&self, _ns: &str, _name: &str, _val: &str, _imm: bool) -> Result<()> {
+                Ok(())
+            }
+            fn unset_flag(&self, _ns: &str, _name: &str, _imm: bool) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        let provider =
+            FlagSourcesProvider { aconfigd_source: MockSource, device_config_source: MockSource };
+
+        let set_res = set_flag(&member_flag, "true", false, &provider);
+        assert!(set_res.is_err());
+        assert!(set_res.unwrap_err().to_string().contains("cannot locally override flag"));
+
+        let unset_res = unset(&member_flag, false, &provider);
+        assert!(unset_res.is_err());
+        assert!(unset_res.unwrap_err().to_string().contains("cannot locally override flag"));
+    }
+
+    #[test]
+    fn test_tree_view_and_plain_formatting() {
+        let mut group_flag = Flag::new();
+        group_flag.set_package("pkg".to_string());
+        group_flag.set_name("parent_group".to_string());
+        group_flag.set_is_group_flag(true);
+        group_flag.set_value_picked_from(ValuePickedFrom::VALUE_PICKED_FROM_DEFAULT);
+
+        let mut member_a = Flag::new();
+        member_a.set_package("pkg".to_string());
+        member_a.set_name("member_a".to_string());
+        member_a.set_grouped_by("pkg.parent_group".to_string());
+        member_a.set_value_picked_from(ValuePickedFrom::VALUE_PICKED_FROM_GROUP);
+
+        let mut member_b = Flag::new();
+        member_b.set_package("pkg".to_string());
+        member_b.set_name("member_b".to_string());
+        member_b.set_grouped_by("pkg.parent_group".to_string());
+        member_b.set_value_picked_from(ValuePickedFrom::VALUE_PICKED_FROM_GROUP);
+
+        let mut standalone = Flag::new();
+        standalone.set_package("pkg".to_string());
+        standalone.set_name("standalone".to_string());
+        standalone.set_value_picked_from(ValuePickedFrom::VALUE_PICKED_FROM_SERVER);
+
+        let flags =
+            vec![member_b.clone(), standalone.clone(), group_flag.clone(), member_a.clone()];
+
+        // Test default tree view formatting
+        let tree_rows = prepare_formatted_rows(&flags, false);
+        assert_eq!(tree_rows.len(), 4);
+        assert_eq!(tree_rows[0].display_name, "▼ [GROUP] pkg.parent_group");
+        assert_eq!(tree_rows[1].display_name, "  ├── pkg.member_a");
+        assert_eq!(tree_rows[2].display_name, "  └── pkg.member_b");
+        assert_eq!(tree_rows[3].display_name, "pkg.standalone");
+
+        // Test plain flat formatting
+        let plain_rows = prepare_formatted_rows(&flags, true);
+        assert_eq!(plain_rows.len(), 4);
+        assert_eq!(plain_rows[0].display_name, "pkg.member_a");
+        assert_eq!(plain_rows[0].value_picked_from, "group(pkg.parent_group)");
+        assert_eq!(plain_rows[1].display_name, "pkg.member_b");
+        assert_eq!(plain_rows[1].value_picked_from, "group(pkg.parent_group)");
+        assert_eq!(plain_rows[2].display_name, "pkg.parent_group");
+        assert_eq!(plain_rows[3].display_name, "pkg.standalone");
     }
 }
