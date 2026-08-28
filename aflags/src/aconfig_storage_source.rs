@@ -209,6 +209,46 @@ fn send_override_command(
     Ok(())
 }
 
+fn send_unset_command(
+    socket: AconfigdSocket,
+    package_name: &str,
+    flag_name: &str,
+    immediate: bool,
+) -> Result<()> {
+    let removal_type = if immediate {
+        ProtoRemoveOverrideType::REMOVE_LOCAL_IMMEDIATE
+    } else {
+        ProtoRemoveOverrideType::REMOVE_LOCAL_ON_REBOOT
+    };
+
+    let messages = ProtoStorageRequestMessages {
+        msgs: vec![ProtoStorageRequestMessage {
+            msg: Some(ProtoStorageRequestMessageMsg::RemoveLocalOverrideMessage(
+                ProtoRemoveLocalOverrideMessage {
+                    package_name: Some(package_name.to_string()),
+                    flag_name: Some(flag_name.to_string()),
+                    remove_all: Some(false),
+                    remove_override_type: Some(removal_type.into()),
+                    special_fields: SpecialFields::new(),
+                },
+            )),
+            special_fields: SpecialFields::new(),
+        }],
+        special_fields: SpecialFields::new(),
+    };
+
+    let response = write_socket_messages(socket, messages)?;
+    for msg in &response.msgs {
+        if let Some(ProtoStorageReturnMessageMsg::ErrorMessage(err)) = &msg.msg {
+            if err.contains("FlagHasNoLocalOverride") || err.contains("has no local override") {
+                continue;
+            }
+            return Err(anyhow!("aconfigd error: {err}"));
+        }
+    }
+    Ok(())
+}
+
 impl FlagSource for AconfigStorageSource {
     fn list_flags(&self) -> Result<Vec<Flag>> {
         let flag_defaults = load_protos::load()?;
@@ -305,37 +345,24 @@ impl FlagSource for AconfigStorageSource {
             }
         }
 
-        Ok(())
+        match (system_res, mainline_res) {
+            (Err(system_err), Err(mainline_err)) => Err(anyhow!(
+                "failed to override flag on both sockets: system: {system_err}, mainline: {mainline_err}"
+            )),
+            _ => Ok(()),
+        }
     }
 
     fn unset_flag(&self, _namespace: &str, qualified_name: &str, immediate: bool) -> Result<()> {
-        let last_period_index = qualified_name.rfind('.').ok_or(anyhow!("No period found"))?;
-        let (package, flag_name) = qualified_name.split_at(last_period_index);
-
-        let removal_type = if immediate {
-            ProtoRemoveOverrideType::REMOVE_LOCAL_IMMEDIATE
+        let (package, flag_name) = if let Some(last_dot_index) = qualified_name.rfind('.') {
+            (&qualified_name[..last_dot_index], &qualified_name[last_dot_index + 1..])
         } else {
-            ProtoRemoveOverrideType::REMOVE_LOCAL_ON_REBOOT
+            return Err(anyhow!(format!("invalid flag name: {qualified_name}")));
         };
 
-        let socket_message = ProtoStorageRequestMessages {
-            msgs: vec![ProtoStorageRequestMessage {
-                msg: Some(ProtoStorageRequestMessageMsg::RemoveLocalOverrideMessage(
-                    ProtoRemoveLocalOverrideMessage {
-                        package_name: Some(package.to_string()),
-                        flag_name: Some(flag_name[1..].to_string()),
-                        remove_all: Some(false),
-                        remove_override_type: Some(removal_type.into()),
-                        special_fields: SpecialFields::new(),
-                    },
-                )),
-                special_fields: SpecialFields::new(),
-            }],
-            special_fields: SpecialFields::new(),
-        };
-
-        let mainline_res = write_socket_messages(AconfigdSocket::Mainline, socket_message.clone());
-        let system_res = write_socket_messages(AconfigdSocket::System, socket_message);
+        let system_res = send_unset_command(AconfigdSocket::System, package, flag_name, immediate);
+        let mainline_res =
+            send_unset_command(AconfigdSocket::Mainline, package, flag_name, immediate);
 
         if configinfra_framework_flags_rust::aflags_debug_improvements() {
             if let Err(ref err) = system_res {
@@ -346,13 +373,11 @@ impl FlagSource for AconfigStorageSource {
             }
         }
 
-        if let Ok(ref res) = system_res {
-            check_response_for_error(res)?;
+        match (system_res, mainline_res) {
+            (Err(system_err), Err(mainline_err)) => Err(anyhow!(
+                "failed to unset flag on both sockets: system: {system_err}, mainline: {mainline_err}"
+            )),
+            _ => Ok(()),
         }
-        if let Ok(ref res) = mainline_res {
-            check_response_for_error(res)?;
-        }
-
-        Ok(())
     }
 }
