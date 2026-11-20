@@ -961,6 +961,10 @@ public final class DeviceConfig {
     @NonNull
     @RequiresPermission(READ_DEVICE_CONFIG)
     public static Properties getProperties(@NonNull String namespace, @NonNull String... names) {
+        Properties local = LocalDeviceConfig.getProperties(namespace, names);
+        if (local != null) {
+            return local;
+        }
         Properties properties = getPropertiesWithoutOverrides(namespace, names);
         if (SdkLevel.isAtLeastV()) {
             applyOverrides(properties);
