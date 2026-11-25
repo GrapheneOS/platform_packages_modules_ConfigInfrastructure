@@ -66,6 +66,7 @@ public class DeviceConfigInit {
 
         @Override
         public void onStart() {
+            GlobalDeviceConfig.apply();
             DeviceConfig.Properties overrideProperties =
                     DeviceConfig.getProperties(OVERRIDES_NAMESPACE);
             for (String flagName : overrideProperties.getKeyset()) {
